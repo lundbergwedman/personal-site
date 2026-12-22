@@ -3,3 +3,4 @@ _preview.html
 node_modules/
 .wrangler/
 .dev.vars
+.firebase/
