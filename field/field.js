@@ -298,6 +298,8 @@ export class Field {
     gl.uniform1f(at.reach, dist);
     const fewer = (120000 / this.count) ** 0.4;
     gl.uniform1f(at.gain, fewer ** -1.4);
+    // The photo is an even grid: on a coarse screen its dots must overlap or it shows stripes.
+    gl.uniform1f(at.least, this.want.name === 'face' && this.ratio < 1.6 ? 2.6 : 1);
     gl.uniform1f(at.scale, 2.05 * this.ratio * dist * fewer * clamp(this.height / 900, 0.8, 1.35));
     // First only the depth of solid things, so that they hide what is behind them.
     gl.enable(gl.DEPTH_TEST);

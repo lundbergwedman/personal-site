@@ -36,7 +36,8 @@ function lathe(kit, weight, profile, o) {
   }, o);
 }
 
-function face(kit, { portrait }, count) {
+/** The photo, flat: every dot lies in one plane and takes its light from the picture. */
+function face(kit, { portrait }) {
   const { width: w, height: h, data } = portrait;
   const at = (x, y, c) => data[(Math.max(0, Math.min(h - 1, y | 0)) * w + Math.max(0, Math.min(w - 1, x | 0))) * 4 + c] / 255;
   const smooth = (x, y, c) => {
@@ -48,35 +49,32 @@ function face(kit, { portrait }, count) {
   const inside = (x, y) => [[0, 0], [-3, 0], [3, 0], [0, -3]].every(([a, b]) => at(x + a, y + b, 2) > 0.5);
   let area = 0;
   for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (inside(x, y)) area += 4;
-  const wanted = count * 0.95;
-  const pitch = Math.sqrt((area / wanted) * 1.1547);
-  const spots = [];
-  for (let row = 0, y = 0; y < h; row++, y += pitch * 0.866)
-    for (let x = (row % 2) * pitch * 0.5; x < w; x += pitch) if (inside(x, y)) spots.push([x, y]);
+  // An even grid with one dot in each spot: two in the same place would shine as a speck.
+  const lay = (n) => {
+    for (let pitch = Math.sqrt((area / n) * 1.1547); ; pitch *= 1.002) {
+      const spots = [];
+      for (let row = 0, y = 0; y < h; row++, y += pitch * 0.866)
+        for (let x = (row % 2) * pitch * 0.5; x < w; x += pitch) if (inside(x, y)) spots.push([x, y]);
+      if (spots.length <= n) return spots;
+    }
+  };
+  let spots;
   const size = 2.5 / h;
-  const near = smooth(w * 0.47, h * 0.4, 1);
-  const depth = 1.5;
   kit.add(95, (dot, i, n) => {
-    const [x, y] = spots[Math.floor(((i + 0.5) / n) * spots.length)];
+    if (i === 0) spots = lay(n);
+    const [x, y] = spots[i % spots.length];
     // A touch soft, so skin stays skin.
-    const light = 0.3 * smooth(x, y, 0) + 0.175 * (smooth(x - 1.6, y, 0) + smooth(x + 1.6, y, 0) + smooth(x, y - 1.6, 0) + smooth(x, y + 1.6, 0));
-    const d = smooth(x, y, 1);
+    const light = 0.6 * smooth(x, y, 0) + 0.1 * (smooth(x - 1.2, y, 0) + smooth(x + 1.2, y, 0) + smooth(x, y - 1.2, 0) + smooth(x, y + 1.2, 0));
     dot.x = (x - w * 0.475) * size;
     dot.y = (h * 0.45 - y) * size;
-    dot.z = (d - near) * depth;
-    const gx = ((smooth(x + 2, y, 1) - smooth(x - 2, y, 1)) * depth) / (4 * size);
-    const gy = ((smooth(x, y + 2, 1) - smooth(x, y - 2, 1)) * depth) / (4 * size);
-    const long = Math.hypot(gx, gy, 1);
-    dot.nx = -gx / long; dot.ny = gy / long; dot.nz = 1 / long;
+    dot.z = 0;
     const fade = ease((h - y) / (h * 0.3)) * ease(x / (w * 0.14)) * ease((w - x) / (w * 0.14));
     // Detail against the surroundings, so eyes, brows and hair stay readable.
-    const around = (smooth(x - 9, y, 0) + smooth(x + 9, y, 0) + smooth(x, y - 9, 0) + smooth(x, y + 9, 0)) / 4;
+    const around = [[-9, 0], [9, 0], [0, -9], [0, 9]].reduce((sum, [u, v]) => sum + (inside(x + u, y + v) ? smooth(x + u, y + v, 0) : light), 0) / 4;
     const crisp = Math.max(0, Math.min(1.2, light + (light - around) * 0.75));
-    dot.a = (0.1 + crisp ** 1.7 * 1.75) * fade;
+    dot.a = i < spots.length ? (0.12 + crisp ** 1.8 * 1.6) * fade : 0;
     dot.size = 0.55 + crisp * 0.6;
-  }, { solid: 1 });
-  // Two thin rings and some dust, as if the head were a planet.
-  for (const [group, inner, outer, a, d] of [[1, 1.36, 1.39, 0.8, 5], [2, 1.48, 1.66, 0.4, 0.7]]) kit.ring([0, 0, 0], inner, outer, 'y', { group, a, d });
+  });
 }
 
 function galaxy(kit) {
@@ -482,7 +480,7 @@ function hole(kit) {
 }
 
 export const SCENES = {
-  face: { build: face, view: (p, t) => ({ yaw: 0.34 * Math.sin(t * 0.42), pitch: 0.05 * Math.sin(t * 0.31), dist: 4.25 - ramp(0.45, 1, p) * 1.2, follow: 0.5 }) },
+  face: { build: face, view: (p) => ({ yaw: 0, pitch: 0, dist: 4.25 - ramp(0.45, 1, p) * 1.2, follow: 0 }) },
   galaxy: { build: galaxy, view: (p, t) => ({ yaw: t * 0.03 + p * 0.9, pitch: mix(0.95, 0.32, ease(p)), roll: 0.25, dist: mix(4.9, 3.1, ease(p)) }) },
   earth: { build: earth, view: (p, t) => ({ yaw: LON - 1.5 * (1 - ramp(0.05, 0.6, p)) + 0.12 * Math.sin(t * 0.3), pitch: mix(0.25, 0.72, ramp(0.1, 0.65, p)), dist: mix(4.9, 3.9, ramp(0.2, 0.9, p)) }) },
   orbits: { build: orbits, view: (p, t) => ({ yaw: t * 0.05 + p * 0.8, pitch: mix(0.62, 0.24, ease(p)), roll: -0.12, dist: mix(8.8, 7, ease(p)) }) },

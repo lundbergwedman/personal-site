@@ -44,20 +44,13 @@ void belong(inout vec3 p, inout vec3 n, inout vec4 c, inout float size, inout fl
   float r = rand(float(gl_VertexID));
   if (g == 99.) { p.xz *= turn(t * .02); c.a *= .7 + .5 * sin(t * (.6 + r) + r * 80.); return; }
   if (scene == FACE) {
-    if (g < .5) {
-      p *= 1. + .006 * sin(t * 1.3);
-      // A light sweeps over the face now and then.
-      float sweep = p.y * .8 + p.x * .5 - mod(t * .55, 5.) + 2.2;
-      c.a *= 1. + 1.1 * exp(-sweep * sweep * 40.);
-      // On the way out it comes apart from the edge.
-      float loose = ease((progress - .5) * 2.6 - r * .5 - (1. - smoothstep(.2, 1.3, length(p.xy))) * .5);
-      p += (curl(p * 1.5 + r) + vec3(0, .7, .4)) * loose * 1.1;
-      solid *= step(loose, .02);
-    } else {
-      p.xz *= turn(t * (g < 1.5 ? .25 : -.16));
-      p.xy *= turn(.42); p.y -= .42; p.z -= .3;
-      c.a *= (.6 + .4 * sin(t * 2. + r * 60.)) * (p.z > -.3 ? smoothstep(.45, 1., abs(p.x)) : 1.);
-    }
+    p *= 1. + .006 * sin(t * 1.3);
+    // A light sweeps over the face now and then.
+    float sweep = p.y * .8 + p.x * .5 - mod(t * .55, 5.) + 2.2;
+    c.a *= 1. + 1.1 * exp(-sweep * sweep * 40.);
+    // On the way out it comes apart from the edge.
+    float loose = ease((progress - .5) * 2.6 - r * .5 - (1. - smoothstep(.2, 1.3, length(p.xy))) * .5);
+    p += (curl(p * 1.5 + r) + vec3(0, .7, .4)) * loose * 1.1;
   } else if (scene == GALAXY) {
     float d = length(p.xz);
     p.xz *= turn(t * .07);
@@ -248,6 +241,7 @@ layout(location=3) in vec4 inFacing;
 uniform mat4 view, lens;
 uniform vec3 camAt, light;
 uniform float scale, reach, mask, gain;
+uniform float least;       // smallest dot in pixels; smaller ones get fainter instead
 out vec4 tint;
 void main() {
   vec4 at = view * vec4(inPlace.xyz, 1.);
@@ -262,8 +256,9 @@ void main() {
   float blur = clamp(abs(away - reach) / reach - .3, 0., 1.6) * 1.5;
   float px = inPlace.w * scale / away;
   float big = px * (1. + blur);
-  gl_PointSize = max(big, 1.);
-  float glow = inTint.a / ((1. + blur) * (1. + blur * .6)) * min(1., big * big);
+  float drawn = max(big, least);
+  gl_PointSize = drawn;
+  float glow = inTint.a / ((1. + blur) * (1. + blur * .6)) * (big * big) / (drawn * drawn);
   glow *= gain;
   float speed = length(inSpeed.xyz) / reach;
   glow *= 1. + min(speed * .5, .8);
