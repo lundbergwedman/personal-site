@@ -10,139 +10,145 @@
   <meta property="og:title" content="Gabriel Lundberg Wedman">
   <meta property="og:description" content="Founder and full-stack developer from Göteborg. Co-founder of Repit Fitness AB.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="fonts/jetbrains-mono-latin-400.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=4.0.1">
-  <script>
-    document.documentElement.classList.add('js');
-    setTimeout(() => document.documentElement.classList.add('ready'), 3000);
-  </script>
-  <script src="main.js?v=4.0.1" defer></script>
+  <link rel="preload" href="fonts/inter-variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css?v=5.0.0">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="main.js?v=5.0.0" type="module"></script>
 </head>
 <body>
-  <div class="crt" aria-hidden="true"></div>
+  <canvas class="field" aria-hidden="true"></canvas>
 
   <main class="page">
-    <section class="block hero" id="home" data-type>
-      <pre class="portrait" data-step="65" role="img" aria-label="ASCII portrait of Gabriel Lundberg Wedman">                      %%%%%###**#
-                  %+=:.::-=++****+++#
-              %#+:          .:=+*%*+++%
-           %*=.    :-====-=- .:. =**==+++*###
-         %*-    .. .=+++=+**+-:=:--:-===-=+***+#
-        %+.  .=====::=++=::==:.-.:-::--:..:=+++=*
-        +.   :-. :--........--==..-======:..:++-:+
-       %=.. .          .-===++**++**####*+=:.-+=:-*
-       +. ...  :---==++*#*+*#%%%%%%%%%%%%%*+-:==-:+
-      %=  .:.:=+++**#%%%#%%%%%%%%%%#*####%%#+++=--+#
-      *. .-:-=++****#####%#######%%#######%%#**+===*
-     #-  -=====+**++***#######%%#%%%%########*++=..*
-     %+  .:-===+***++******#*##%%%%%####**####*+=:=%
-      %:  ::-===++***###*****##%%%%%####***##*++::*
-       +  .:-===++***######%##***#%%%####*##*+=:.-#
-       %- ..:===++*#%%%%%%%####%%%%%%%%%###%*=: .=%
-        +.  :-::-::-==+*%%%#####**+++++++**#*+: -*
-        +  .:--===-:.  .=*###*+=-. .==+++**%#+:.=*
-       %=  .--.-======-..:+*#*+++++++*****#%%+=-=*
-       %= .:-=-:.-==+**+-.+%%%**+++=+++++*#%#*++*%
-        +:.:-=+=-=+++##*+-+#%%%#**++*#****%%%*+*#
-        #= .-=+***++*#**+=+#%%%##*++*##%%%%##*+*%
-        %+. .=+*###*##*+=-=#%%%%%%%%%%%%%%###**#
-         %=  :==+****#*+-=+#%###%%%%########***
-          %%*=.:=+**###+=+*%%%%#%%%%%%#**#*%##
-          %#=::-==+***+=:=+*%%*+*%%########+*%
-       %*=    :--=+***+:   =++++#%%##%%##%*: =+%
-   %#+:       :::=+++**++=+*#%%%%%%%%%#*#%+.   :+#
-%#=.           .:-==++*++*#%##%%#**#%###%*-.::    -*%
-.              .:::-===-::--=======+*#*#+- .::.  :...+%
- ..             ...-==+====+++++***+++**- ..:::  .--.  -+#
-:....         ..  ..:-==-=======+++++=+*=...:::...:--::.  :=*
-.....         -:.  .:-===++*****+++===+*-  .:::.. ..::::::. .-*
-.::..         --.   .:-==++++++++++===+*- .....:.  .::::::::. :-
-.....         --:.    .:-===========+=-+- .......  .::..::..::..
-....          ::::.     .:::::----===--=: ....... .:::..........
-....          .:::....      .:----==::-=: .  ...  .::...........
-.  .           .::........::::::---:.:--  .  ...  ..............
-....          . .::........::::::-:..--.  .  ...   .............
-              ....::.........::::. .:::.   .   .    ...  .......
-              ...................  .:::             ..
-                    ...       .   .....
-                                  ....</pre>
-      <div class="hero-text">
-        <p class="hello c-purple">Hi, I'm</p>
-        <h1 class="name">
-          <span class="sr-only" data-instant>Gabriel Lundberg Wedman</span>
-          <pre class="ascii" aria-hidden="true"> ██████╗  █████╗ ██████╗ ██████╗ ██╗███████╗██╗
-██╔════╝ ██╔══██╗██╔══██╗██╔══██╗██║██╔════╝██║
-██║  ███╗███████║██████╔╝██████╔╝██║█████╗  ██║
-██║   ██║██╔══██║██╔══██╗██╔══██╗██║██╔══╝  ██║
-╚██████╔╝██║  ██║██████╔╝██║  ██║██║███████╗███████╗
- ╚═════╝ ╚═╝  ╚═╝╚═════╝ ╚═╝  ╚═╝╚═╝╚══════╝╚══════╝</pre>
-          <span class="surname" aria-hidden="true">Lundberg Wedman</span>
-        </h1>
-        <p class="tagline"><span class="c-orange">Founder</span> and <span class="c-cyan">full-stack developer</span> from <span class="c-yellow">Göteborg, Sweden</span>.</p>
-        <p class="dim hint">Scroll down ↓</p>
+    <section class="beat hero" id="home" data-scene="face" data-side="1">
+      <div class="copy">
+        <p class="hello">Hi, I'm</p>
+        <h1 data-stream>Gabriel Lundberg Wedman</h1>
+        <p class="lead"><b>Founder</b> and <b>full-stack developer</b> from <b>Göteborg, Sweden</b>.</p>
+        <p class="hint">Scroll down ↓</p>
       </div>
     </section>
 
-    <section class="block story-intro" id="story" data-type>
-      <h2>My story</h2>
-      <p>From reading about stocks at 13 to running a company at 19.</p>
+    <section class="beat" id="story" data-scene="galaxy" data-side="1">
+      <div class="copy">
+        <h2 data-stream>My story</h2>
+        <p class="lead">From reading about stocks at 13 to running a company at 19.</p>
+      </div>
     </section>
 
-    <article class="block chapter" id="chapter-whoami" data-type data-nav="story">
-      <p class="chapter-meta dim">01 / 06 · today</p>
-      <h3>Hi, I'm Gabriel</h3>
-      <p>I'm <span class="c-yellow">19</span>, I live in <span class="c-yellow">Göteborg</span>, and I build companies. Most days that means writing code, talking to users and figuring out what to build next, usually all at the same time.</p>
-      <p>I co-founded <span class="c-cyan">Repit Fitness</span>, I have a few more projects on the way, and I serve as a <span class="c-cyan">cyber soldier</span> in the Swedish Armed Forces. I mostly work with <span class="c-purple">Flutter</span>, <span class="c-purple">Firebase</span>, <span class="c-purple">TypeScript</span> and <span class="c-purple">Python</span>.</p>
-      <p class="dim">This is how I got here, one chapter at a time.</p>
+    <article class="chapter" id="chapter-whoami" data-nav="story">
+      <section class="beat" data-scene="earth" data-side="1">
+        <div class="copy">
+          <p class="meta">Today</p>
+          <h3 data-stream>Hi, I'm Gabriel</h3>
+          <p>I'm <b>19</b>, I live in <b>Göteborg</b>, and I build companies. Most days that means writing code, talking to users and figuring out what to build next, usually all at the same time.</p>
+        </div>
+      </section>
+      <section class="beat" data-scene="orbits" data-side="-1">
+        <div class="copy">
+          <p class="lead">I co-founded <b>Repit Fitness</b>, I have a few more projects on the way, and I serve as a <b>cyber soldier</b> in the Swedish Armed Forces. I mostly work with <b>Flutter</b>, <b>Firebase</b>, <b>TypeScript</b> and <b>Python</b>.</p>
+          <p>This is how I got here, one chapter at a time.</p>
+        </div>
+      </section>
     </article>
 
-    <article class="block chapter" id="chapter-stocks" data-type data-nav="story">
-      <p class="chapter-meta dim">02 / 06 · age 13</p>
-      <h3>It started with stocks</h3>
-      <p>When I was <span class="c-yellow">13</span> I got hooked on the stock market. What pulled me in wasn't the idea of getting rich quick, it was the question underneath: why are some companies worth so much more than others?</p>
-      <p>The more I read, the more I realised that the part I found most interesting wasn't the stock. It was the <span class="c-orange">business</span> behind it. How it makes money, why customers choose it, how it grows. At some point I stopped wanting to just own a small piece of companies. I wanted to <span class="c-orange">start one</span>.</p>
+    <article class="chapter" id="chapter-stocks" data-nav="story">
+      <section class="beat" data-scene="candles" data-side="1">
+        <div class="copy">
+          <p class="meta">Age 13</p>
+          <h3 data-stream>It started with stocks</h3>
+          <p>When I was <b>13</b> I got hooked on the stock market. What pulled me in wasn't the idea of getting rich quick, it was the question underneath: why are some companies worth so much more than others?</p>
+        </div>
+      </section>
+      <section class="beat" data-scene="city" data-side="-1">
+        <div class="copy">
+          <p class="lead">The more I read, the more I realised that the part I found most interesting wasn't the stock. It was the <b>business</b> behind it. How it makes money, why customers choose it, how it grows. At some point I stopped wanting to just own a small piece of companies. I wanted to <b>start one</b>.</p>
+        </div>
+      </section>
     </article>
 
-    <article class="block chapter" id="chapter-code" data-type data-nav="story">
-      <p class="chapter-meta dim">03 / 06 · age 14</p>
-      <h3>Learning to code before AI</h3>
-      <p>At <span class="c-yellow">14</span> I started programming. This was before AI could write code for you, so learning meant documentation, forums and a lot of staring at error messages until they finally made sense. It was slow, but it taught me how things actually work, and I'm grateful for that today.</p>
-      <p>Naturally, I wanted to merge my two interests. So I started building <span class="c-cyan">Fundaments</span>, software for analysing stocks based on company fundamentals. The idea held up. The problem was that good financial data comes through APIs, and those APIs cost far more than a 14-year-old could afford.</p>
-      <p>Fundaments never launched, but it gave me my first real business lesson: an idea is only as good as your ability to actually run it.</p>
+    <article class="chapter" id="chapter-code" data-nav="story">
+      <section class="beat" data-scene="laptop" data-side="1">
+        <div class="copy">
+          <p class="meta">Age 14</p>
+          <h3 data-stream>Learning to code before AI</h3>
+          <p>At <b>14</b> I started programming. This was before AI could write code for you, so learning meant documentation, forums and a lot of staring at error messages until they finally made sense. It was slow, but it taught me how things actually work, and I'm grateful for that today.</p>
+        </div>
+      </section>
+      <section class="beat" data-scene="chart" data-side="-1">
+        <div class="copy">
+          <p class="lead">Naturally, I wanted to merge my two interests. So I started building <b>Fundaments</b>, software for analysing stocks based on company fundamentals. The idea held up. The problem was that good financial data comes through APIs, and those APIs cost far more than a 14-year-old could afford.</p>
+        </div>
+      </section>
+      <section class="beat" data-scene="bulb" data-side="1">
+        <div class="copy">
+          <p class="lead">Fundaments never launched, but it gave me my first real business lesson: an idea is only as good as your ability to actually run it.</p>
+        </div>
+      </section>
     </article>
 
-    <article class="block chapter" id="chapter-repit" data-type data-nav="story">
-      <p class="chapter-meta dim">04 / 06 · 2023 – now</p>
-      <h3>From a notes app to Repit</h3>
-      <p>Then another interest took over: training. For a long time I logged every workout in my phone's notes app. It sort of worked, but I kept wishing for an app that did it properly, without being either too basic or impossibly complicated.</p>
-      <p>So in <span class="c-yellow">late 2023</span> I started building one myself. One day my friend <span class="c-cyan">Olle Oskarsson</span> joined me, and it stopped being a side project. Once he came over at <span class="c-orange">04:45</span> expecting to wake me up. I was already sitting there, deep in the code.</p>
-      <p>As we got closer to launch we realised that the world doesn't need another workout log. We needed to be different, so we built it out with nutrition, sleep and an AI coach that ties it all together. In <span class="c-yellow">early 2025</span> we officially incorporated <span class="c-cyan">Repit Fitness AB</span>.</p>
-      <p>Today Repit is live with paying subscribers, rated <span class="c-yellow">4.8</span> on the App Store and <span class="c-yellow">4.7</span> on Google Play. In <span class="c-yellow">July 2026</span> we shipped <span class="c-cyan">Repit 3.0</span>, our biggest update so far, and we're a team of three. <a data-link="repit" href="https://repitfitness.se" target="_blank" rel="noopener">repitfitness.se</a></p>
+    <article class="chapter" id="chapter-repit" data-nav="story">
+      <section class="beat" data-scene="phone" data-side="-1">
+        <div class="copy">
+          <p class="meta">2023 – now</p>
+          <h3 data-stream>From a notes app to Repit</h3>
+          <p>Then another interest took over: training. For a long time I logged every workout in my phone's notes app. It sort of worked, but I kept wishing for an app that did it properly, without being either too basic or impossibly complicated.</p>
+        </div>
+      </section>
+      <section class="beat" data-scene="clock" data-side="1">
+        <div class="copy">
+          <p class="lead">So in <b>late 2023</b> I started building one myself. One day my friend <b>Olle Oskarsson</b> joined me, and it stopped being a side project. Once he came over at <b>04:45</b> expecting to wake me up. I was already sitting there, deep in the code.</p>
+        </div>
+      </section>
+      <section class="beat" data-scene="mark" data-side="-1">
+        <div class="copy">
+          <p class="lead">As we got closer to launch we realised that the world doesn't need another workout log. We needed to be different, so we built it out with nutrition, sleep and an AI coach that ties it all together. In <b>early 2025</b> we officially incorporated <b>Repit Fitness AB</b>.</p>
+        </div>
+      </section>
+      <section class="beat" data-scene="rocket" data-side="1">
+        <div class="copy">
+          <p class="lead">Today Repit is live with paying subscribers, rated <b>4.8</b> on the App Store and <b>4.7</b> on Google Play. In <b>July 2026</b> we shipped <b>Repit 3.0</b>, our biggest update so far, and we're a team of three. <a data-link="repit" href="https://repitfitness.se" target="_blank" rel="noopener">repitfitness.se</a></p>
+        </div>
+      </section>
     </article>
 
-    <article class="block chapter" id="chapter-gym" data-type data-nav="story">
-      <p class="chapter-meta dim">05 / 06 · every week</p>
-      <h3>The gym</h3>
-      <p>Training has been a constant in my life for years, and it's the reason Repit exists at all. I didn't start out knowing what I was doing. Like most people, I learned by showing up, making mistakes and slowly figuring out what actually works for my body.</p>
-      <p>What the gym taught me goes way beyond lifting. Progress is boring and invisible from day to day, and obvious when you look back over a year. You can't skip the work, you have to track it to improve it, and consistency beats motivation every time. That's exactly how I try to build companies too.</p>
+    <article class="chapter" id="chapter-gym" data-nav="story">
+      <section class="beat long" data-scene="gym" data-side="-1">
+        <div class="half"><div class="copy">
+          <p class="meta">Every week</p>
+          <h3 data-stream>The gym</h3>
+          <p>Training has been a constant in my life for years, and it's the reason Repit exists at all. I didn't start out knowing what I was doing. Like most people, I learned by showing up, making mistakes and slowly figuring out what actually works for my body.</p>
+        </div></div>
+        <div class="half"><div class="copy">
+          <p class="lead">What the gym taught me goes way beyond lifting. Progress is boring and invisible from day to day, and obvious when you look back over a year. You can't skip the work, you have to track it to improve it, and consistency beats motivation every time. That's exactly how I try to build companies too.</p>
+        </div></div>
+      </section>
     </article>
 
-    <article class="block chapter section-end" id="chapter-cyber" data-type data-nav="story">
-      <p class="chapter-meta dim">06 / 06 · Swedish Armed Forces</p>
-      <h3>Cyber soldier</h3>
-      <p>Alongside everything else, I serve as a <span class="c-cyan">cyber soldier</span> in the <span class="c-yellow">Swedish Armed Forces</span>.</p>
-      <p>It's a very different world from a startup, but it has taught me a lot about discipline, responsibility and being part of a team where everyone depends on each other.</p>
+    <article class="chapter" id="chapter-cyber" data-nav="story">
+      <section class="beat" data-scene="lock" data-side="1">
+        <div class="copy">
+          <p class="meta">Swedish Armed Forces</p>
+          <h3 data-stream>Cyber soldier</h3>
+          <p>Alongside everything else, I serve as a <b>cyber soldier</b> in the <b>Swedish Armed Forces</b>.</p>
+        </div>
+      </section>
+      <section class="beat" data-scene="network" data-side="-1">
+        <div class="copy">
+          <p class="lead">It's a very different world from a startup, but it has taught me a lot about discipline, responsibility and being part of a team where everyone depends on each other.</p>
+        </div>
+      </section>
     </article>
 
-    <section class="block" id="ask" data-type>
-      <h2>Ask me anything</h2>
+    <section class="beat free" id="ask" data-scene="orb" data-side="1">
+      <div class="copy">
+      <h2 data-stream>Ask me anything</h2>
       <p>Curious about something I didn't cover? Ask about me, my story or my projects. An AI that knows my story will answer, though it can get things wrong.</p>
       <div class="cx">
         <div class="cx-intro">
-          <p class="dim">To get started, ask anything about me, or try one of these commands:</p>
-          <p><span class="cx-cmd">/help</span> <span class="dim">- show example questions</span></p>
-          <p><span class="cx-cmd">/status</span> <span class="dim">- show the current session</span></p>
-          <p><span class="cx-cmd">/clear</span> <span class="dim">- start a new conversation</span></p>
+          <p class="quiet">To get started, ask anything about me, or try one of these commands:</p>
+          <p><span class="cx-cmd">/help</span> <span class="quiet">- show example questions</span></p>
+          <p><span class="cx-cmd">/status</span> <span class="quiet">- show the current session</span></p>
+          <p><span class="cx-cmd">/clear</span> <span class="quiet">- start a new conversation</span></p>
         </div>
         <ol class="cx-log" aria-live="polite"></ol>
         <form class="cx-composer" data-endpoint="https://lundbergwedman-ask.lundbergwedman.workers.dev" data-model="gpt-5.4-mini">
@@ -150,12 +156,14 @@
           <span class="cx-prompt" aria-hidden="true">›</span>
           <textarea id="cx-input" name="q" rows="1" maxlength="500" autocomplete="off" spellcheck="false" placeholder="How did Repit start?"></textarea>
         </form>
-        <p class="cx-footer dim"><span class="cx-context">100% context left</span> · ⏎ send · ⇧⏎ newline · esc to interrupt</p>
+        <p class="cx-footer quiet"><span class="cx-context">100% context left</span> · ⏎ send · ⇧⏎ newline · esc to interrupt</p>
+      </div>
       </div>
     </section>
 
-    <section class="block" id="contact" data-type>
-      <h2>Get in touch</h2>
+    <section class="beat last" id="contact" data-scene="hole" data-side="1">
+      <div class="copy">
+      <h2 data-stream>Get in touch</h2>
       <p>Whether you want to build something together, invest, or just talk, I'd love to hear from you. Email is the easiest way to reach me.</p>
       <ul class="contact">
         <li><span class="label">Email</span><a data-link="email" href="mailto:gabriel@lundbergwedman.com">gabriel@lundbergwedman.com</a></li>
@@ -163,9 +171,9 @@
         <li><span class="label">GitHub</span><a data-link="github" href="https://github.com/lundbergwedman" target="_blank" rel="noopener">lundbergwedman</a></li>
         <li><span class="label">Instagram</span><a data-link="instagram" href="https://www.instagram.com/gabbeismyname" target="_blank" rel="noopener">gabbeismyname</a></li>
       </ul>
+      <footer class="footer">© 2026 Gabriel Lundberg Wedman</footer>
+      </div>
     </section>
-
-    <footer class="dim footer">© 2026 Gabriel Lundberg Wedman</footer>
   </main>
 
   <nav class="navbar" aria-label="Sections">
@@ -176,25 +184,12 @@
   </nav>
 
   <nav class="chapters" aria-label="Story chapters">
-    <span class="chapters-label">story ›</span>
     <a href="#chapter-whoami"><span class="num">01</span>whoami</a>
     <a href="#chapter-stocks"><span class="num">02</span>stocks</a>
     <a href="#chapter-code"><span class="num">03</span>code</a>
     <a href="#chapter-repit"><span class="num">04</span>repit</a>
     <a href="#chapter-gym"><span class="num">05</span>gym</a>
     <a href="#chapter-cyber"><span class="num">06</span>cyber</a>
-  </nav>
-
-  <nav class="keys" aria-label="Keyboard shortcuts">
-    <a href="#home" data-section="home"><kbd>0</kbd>Home</a>
-    <a href="#story" data-section="story"><kbd>1</kbd>Story</a>
-    <a href="#ask" data-section="ask"><kbd>2</kbd>Ask</a>
-    <a href="#contact" data-section="contact"><kbd>3</kbd>Contact</a>
-    <span class="keys-gap"></span>
-    <span><kbd>j</kbd><kbd>k</kbd>Next / previous</span>
-    <span><kbd>←</kbd><kbd>→</kbd>Chapter</span>
-    <span><kbd>/</kbd>Ask</span>
-    <span><kbd>Enter</kbd>Skip typing</span>
   </nav>
 </body>
 </html>
