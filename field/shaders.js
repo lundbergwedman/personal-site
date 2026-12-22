@@ -310,7 +310,7 @@ void main() {
   o = vec4(c, 1.);
 }`;
 export const finish = `#version 300 es
-precision highp float; in vec2 uv; uniform sampler2D sharp, near, wide; uniform float seed, split, side, low; out vec4 o;
+precision highp float; in vec2 uv; uniform sampler2D sharp, near, wide; uniform float seed, split, side, low, line; out vec4 o;
 void main() {
   vec2 away = uv - .5;
   vec3 c = texture(sharp, uv).rgb;
@@ -318,9 +318,9 @@ void main() {
   c += texture(near, uv).rgb * .42 + texture(wide, uv).rgb * .5;
   c *= 1. - dot(away, away) * .7;
   // Quieter where the text is.
-  float read = side > 0. ? smoothstep(.3, .5, uv.x) : 1. - smoothstep(.5, .7, uv.x);
-  c *= mix(1., .1 + .9 * read, abs(side));
-  c *= mix(1., .14 + .86 * smoothstep(.2, .52, uv.y), low);
+  float read = side > 0. ? smoothstep(.36, .56, uv.x) : 1. - smoothstep(.36, .54, uv.x);
+  c *= mix(1., .08 + .92 * read, abs(side));
+  c *= mix(1., .12 + .88 * smoothstep(line - .16, line + .06, uv.y), low);
   c = 1. - exp(-c * 1.25);
   float grain = fract(sin(dot(uv + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5;
   o = vec4(c + vec3(.0196) + grain / 200., 1.);

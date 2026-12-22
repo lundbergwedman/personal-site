@@ -1,5 +1,5 @@
 // Runs the dots: keeps their state on the graphics card, moves the camera and draws.
-// The page talks to it through `show(scene, progress, side)` and `excite(amount)`.
+// The page talks to it through `show(scene, progress, side, room)` and `excite(amount)`.
 
 import { bake, NAMES, SCENES } from './scenes.js';
 import { BONES } from './gym.js';
@@ -22,7 +22,7 @@ export class Field {
     this.scene = null;
     this.t = 0;
     this.changedAt = 0;
-    this.want = { name: null, progress: 0, side: 0 };
+    this.want = { name: null, progress: 0, side: 0, room: 0.5 };
     this.progress = 0;
     this.energy = 0;
     this.wind = 0;
@@ -171,8 +171,8 @@ export class Field {
     if (this.calm) this.still();
   }
 
-  show(name, progress, side) {
-    Object.assign(this.want, { name, progress, side });
+  show(name, progress, side, room = 0.5) {
+    Object.assign(this.want, { name, progress, side, room: clamp(room, 0.24, 0.7) });
   }
 
   /** The assistant is working or somebody types: the orb wakes up. */
@@ -217,12 +217,15 @@ export class Field {
     const follow = view.follow ?? 0.28;
     const { look = [0, 0, 0], roll = 0, travel = 0 } = view;
     // On a wide screen the text takes one side; on a phone the object sits above it.
-    const aside = tall ? 0 : clamp(0.24 + 0.1 * aspect, 0.3, 0.44) * want.side;
-    const lift = tall ? 0.37 + (view.phone ? 0.1 : 0) : 0;
+    const aside = tall ? 0 : clamp(0.29 + 0.1 * aspect, 0.36, 0.5) * want.side;
+    const { room } = want;
+    const lift = tall ? 0.94 - room : 0;
+    // Far enough away to fit beside the text, or between the header and the text.
+    const fit = tall ? Math.max(clamp(0.78 / aspect, 1, 1.8) * (view.phone ?? 1), 0.8 / room) : clamp(1.7 / aspect, 1, 1.5);
     const goal = [
       view.yaw + (this.calm ? 0 : pointer.nx * follow * pointer.inside),
       view.pitch - (this.calm ? 0 : pointer.ny * follow * 0.6 * pointer.inside),
-      view.dist * (tall ? clamp(0.78 / aspect, 1, 1.8) * (view.phone ?? 1) : 1), roll, ...look, aside, lift, travel,
+      view.dist * fit, roll, ...look, aside, lift, travel,
     ];
     if (!this.at || this.calm) this.at = goal.slice();
     if (this.at.fresh === undefined && !this.calm) { this.at[2] *= 2.4; this.at.fresh = false; }
@@ -354,6 +357,8 @@ export class Field {
     const tall = aspect < 0.95;
     gl.uniform1f(programs.finish.at.side, tall ? 0 : clamp(this.at[7] / 0.3, -1, 1));
     gl.uniform1f(programs.finish.at.low, tall ? 1 : 0);
+    // Where the text starts, counted from the bottom.
+    gl.uniform1f(programs.finish.at.line, this.at[8] + 0.06);
     gl.uniform1f(programs.finish.at.split, this.calm ? 0 : Math.min(0.012, this.speed * 0.006));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);

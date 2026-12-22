@@ -496,11 +496,11 @@ export const SCENES = {
   gym: { build: gym, bones: pose, view: (p, t) => {
     // Starts at the bar and pulls back until the whole gym is there.
     const back = ramp(0.28, 0.78, p);
-    return { yaw: mix(-0.55, 0.42, ease(p)) + 0.05 * Math.sin(t * 0.3), pitch: mix(0.1, 0.36, back), dist: mix(2.1, 5.7, back), look: [mix(0.12, 0.42, back), mix(-0.2, -0.32, back), mix(0, -0.15, back)] };
+    return { yaw: mix(-0.55, 0.42, ease(p)) + 0.05 * Math.sin(t * 0.3), pitch: mix(0.1, 0.36, back), dist: mix(3, 5.7, back), look: [mix(0.12, 0.42, back), mix(-0.26, -0.32, back), mix(0, -0.15, back)] };
   } },
   lock: { build: lock, view: (p, t) => ({ yaw: mix(-0.7, 0.4, ease(p)) + 0.08 * Math.sin(t * 0.4), pitch: 0.14, dist: 5.2 }) },
   network: { build: network, view: (p, t) => ({ yaw: t * 0.09 + p, pitch: 0.18, dist: mix(5.6, 4.8, ease(p)) }) },
-  orb: { build: orb, view: (p, t) => ({ yaw: t * 0.12, pitch: 0.22, dist: 5.6, phone: 1.25 }) },
+  orb: { build: orb, view: (p, t) => ({ yaw: t * 0.12, pitch: 0.22, dist: 5.6, phone: 1.1 }) },
   hole: { build: hole, view: (p, t) => ({ yaw: 0.3 + t * 0.03, pitch: mix(0.5, 0.13, ease(p)), roll: -0.2, dist: mix(6.4, 5.1, ease(p)), phone: 1.35 }) },
 };
 export const NAMES = Object.keys(SCENES);
