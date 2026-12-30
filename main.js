@@ -59,7 +59,7 @@ function readScroll() {
   // The first scene starts at the top of the page, the others when they take over.
   const from = current === beats[0] ? 0 : height * 0.55;
   const progress = clamp((from - box.top) / Math.max(1, box.height - (current === beats.at(-1) ? height - from : height * 0.55 - from)));
-  field?.show(current.dataset.scene, progress, Number(current.dataset.side), roomAbove(current, height));
+  field?.show(current.dataset.scene, progress, Number(current.dataset.side), roomAbove(current, height), textOver(current, height));
 }
 
 /** How much of the screen, 0 to 1, is free above the beat's text. With two texts, above the one in view. */
@@ -67,6 +67,12 @@ function roomAbove(beat, height) {
   const all = beat.querySelectorAll('.copy');
   const copy = all.length > 1 && all[1].getBoundingClientRect().top < height * 0.5 ? all[1] : all[0];
   return (copy?.firstElementChild?.offsetTop ?? height / 2) / height;
+}
+
+/** The assistant's text scrolls over the picture. How much of the screen it has reached, from the bottom. */
+function textOver(beat, height) {
+  if (!beat.classList.contains('free')) return 0;
+  return 1 - beat.querySelector('.copy').firstElementChild.getBoundingClientRect().top / height;
 }
 
 function fadeCopies() {

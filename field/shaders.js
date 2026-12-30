@@ -311,8 +311,6 @@ void main() {
   float read = side > 0. ? smoothstep(.34, .58, uv.x) : 1. - smoothstep(.36, .56, uv.x);
   ink *= mix(1., .05 + .95 * read, abs(side));
   ink *= mix(1., .06 + .94 * smoothstep(line - .07, line + .1, uv.y), low);
-  vec2 from = (uv - vec2(.55, .62)) / vec2(.6, .95);
-  vec3 wall = mix(vec3(226., 223., 224.), vec3(239., 237., 237.), exp(-dot(from, from))) / 255.;
   float noise = fract(sin(dot(uv + seed, vec2(12.9898, 78.233))) * 43758.5453) - .5;
-  o = vec4(mix(wall, vec3(12., 13., 17.) / 255., ink) + noise / 255., 1.);
+  o = vec4(mix(vec3(1.), vec3(12., 13., 17.) / 255., ink) + ink * noise / 255., 1.);
 }`;

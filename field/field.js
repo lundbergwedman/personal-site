@@ -196,8 +196,8 @@ export class Field {
     return (LENS * this.height) / 2 / nearest;
   }
 
-  show(name, progress, side, room = 0.5) {
-    Object.assign(this.want, { name, progress, side, room: clamp(room, 0.24, 0.7) });
+  show(name, progress, side, room = 0.5, over = 0) {
+    Object.assign(this.want, { name, progress, side, room: clamp(room, 0.24, 0.7), over });
   }
 
   /** The assistant is working or somebody types: the orb wakes up. */
@@ -359,7 +359,7 @@ export class Field {
     gl.uniform1f(programs.finish.at.side, tall ? 0 : clamp(this.at[7] / 0.3, -1, 1));
     gl.uniform1f(programs.finish.at.low, tall ? 1 : 0);
     // Where the text starts, counted from the bottom.
-    gl.uniform1f(programs.finish.at.line, this.at[8] + 0.06);
+    gl.uniform1f(programs.finish.at.line, Math.max(this.at[8] + 0.06, this.want.over + 0.03));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
