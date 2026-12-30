@@ -10,7 +10,8 @@
       "**/node_modules/**",
       "worker/**",
       "CNAME",
-      "README.md"
+      "README.md",
+      "**/README.md"
     ],
     "headers": [
       {

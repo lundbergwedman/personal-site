@@ -5,7 +5,7 @@ import { bake, NAMES, SCENES } from './scenes.js';
 import { BONES } from './gym.js';
 import * as shaders from './shaders.js';
 
-const FLOATS = 16; // per dot: place + size, speed + solid, tint, facing
+const FLOATS = 12; // per dot: place + size, speed + solid, facing + ink
 const LENS = 1 / Math.tan((36 * Math.PI) / 360);
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
@@ -30,17 +30,16 @@ export class Field {
     this.speed = 0;
     this.pointer = { inside: 0, touch: 0, moved: 0, nx: 0, ny: 0, tx: 0, ty: 0 };
     this.shocks = [];
+    this.grain = 0;
     this.camera = null;
     this.quality = 1;
     this.slow = 0;
     this.front = 0;
-    this.hdr = Boolean(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
 
     this.programs = {
-      move: this.program(shaders.move(NAMES, BONES), shaders.nothing, ['outPlace', 'outSpeed', 'outTint', 'outFacing']),
-      dot: this.program(shaders.dot, shaders.spark),
-      star: this.program(shaders.star, shaders.starlight),
-      soften: this.program(shaders.full, shaders.soften),
+      move: this.program(shaders.move(NAMES, BONES), shaders.nothing, ['outPlace', 'outSpeed', 'outFacing']),
+      dot: this.program(shaders.dot, shaders.print),
+      dust: this.program(shaders.dust, shaders.print),
       finish: this.program(shaders.full, shaders.finish),
     };
     // Everything starts as a wide cloud around the camera.
@@ -50,7 +49,7 @@ export class Field {
       const s = Math.sqrt(1 - up * up);
       const a = Math.random() * Math.PI * 2;
       const r = 3 + Math.random() * 7;
-      cloud.set([Math.cos(a) * s * r, up * r, Math.sin(a) * s * r, 1, 0, 0, 0, 0, 1, 1, 1, 0], i * FLOATS);
+      cloud.set([Math.cos(a) * s * r, up * r, Math.sin(a) * s * r, 1], i * FLOATS);
     }
     this.states = [0, 1].map(() => {
       const buffer = gl.createBuffer();
@@ -94,7 +93,7 @@ export class Field {
   bindState(buffer) {
     const { gl } = this;
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 3; i++) {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, 4, gl.FLOAT, false, FLOATS * 4, i * 16);
     }
@@ -107,19 +106,21 @@ export class Field {
     const { gl } = this;
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, bake(name, this.assets, this.count), gl.STATIC_DRAW);
-    model = this.states.map((state) => {
+    const { data, pitch } = bake(name, this.assets, this.count, this.unit(name), this.large);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const arrays = this.states.map((state) => {
       const array = gl.createVertexArray();
       gl.bindVertexArray(array);
       this.bindState(state.buffer);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      [[4, 3, gl.FLOAT, false, 0], [5, 3, gl.FLOAT, false, 12], [6, 4, gl.UNSIGNED_BYTE, true, 24], [7, 4, gl.UNSIGNED_BYTE, true, 28]].forEach(([i, size, type, norm, offset]) => {
+      [[3, 3, gl.FLOAT, false, 0], [4, 4, gl.FLOAT, false, 12], [5, 4, gl.UNSIGNED_BYTE, true, 28]].forEach(([i, size, type, norm, offset]) => {
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i, size, type, norm, 32, offset);
       });
       return array;
     });
     gl.bindVertexArray(null);
+    model = { arrays, buffer, pitch };
     this.models.set(name, model);
     return model;
   }
@@ -142,33 +143,57 @@ export class Field {
     this.ratio = Math.min(devicePixelRatio || 1, 2) * this.quality;
     canvas.width = Math.round(this.width * this.ratio);
     canvas.height = Math.round(this.height * this.ratio);
-    for (const target of Object.values(this.targets ?? {})) {
-      gl.deleteTexture(target.texture);
-      gl.deleteFramebuffer(target.frame);
-      if (target.depth) gl.deleteRenderbuffer(target.depth);
+    // The models are made for the screen's size. Another size, another number of dots.
+    if (this.models.size && Math.abs(Math.log((this.width * this.height) / this.madeFor)) > 0.35) this.forget();
+    this.madeFor = this.models.size ? this.madeFor : this.width * this.height;
+    if (this.sheet) {
+      gl.deleteTexture(this.sheet.texture);
+      gl.deleteFramebuffer(this.sheet.frame);
+      gl.deleteRenderbuffer(this.sheet.depth);
     }
-    const make = (part, deep) => {
-      const w = Math.max(2, Math.round(canvas.width * part));
-      const h = Math.max(2, Math.round(canvas.height * part));
-      const texture = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      if (this.hdr) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
-      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
-      const frame = gl.createFramebuffer();
-      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-      let depth = null;
-      if (deep) {
-        depth = gl.createRenderbuffer();
-        gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-        gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
-        gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      }
-      return { texture, frame, depth, w, h };
-    };
-    this.targets = { sharp: make(1, true), nearA: make(0.25), nearB: make(0.25), wideA: make(0.0625), wideB: make(0.0625) };
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [key, value] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, key, value);
+    const frame = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    const depth = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, canvas.width, canvas.height);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    this.sheet = { texture, frame, depth };
     if (this.calm) this.still();
+  }
+
+  forget() {
+    const { gl } = this;
+    for (const { arrays, buffer } of this.models.values()) {
+      arrays.forEach((array) => gl.deleteVertexArray(array));
+      gl.deleteBuffer(buffer);
+    }
+    this.models.clear();
+    this.madeFor = this.width * this.height;
+  }
+
+  /** How much larger things are than on a screen 900 high. */
+  get large() {
+    return clamp(this.height / 900, 0.8, 1.6);
+  }
+
+  /** Far enough away to fit beside the text, or between the header and the text. */
+  fit(view, room) {
+    const aspect = this.width / this.height;
+    return aspect < 0.95 ? Math.max(clamp(0.78 / aspect, 1, 1.8) * (view.phone ?? 1), 0.8 / room) : clamp(1.7 / aspect, 1, 1.5);
+  }
+
+  /** The pixels one unit of a scene takes when the camera is closest. */
+  unit(name) {
+    const nearest = Math.min(...[0, 0.5, 1].map((p) => {
+      const view = SCENES[name].view(p, 0);
+      return view.dist * this.fit(view, 0.5);
+    }));
+    return (LENS * this.height) / 2 / nearest;
   }
 
   show(name, progress, side, room = 0.5) {
@@ -220,8 +245,7 @@ export class Field {
     const aside = tall ? 0 : clamp(0.29 + 0.1 * aspect, 0.36, 0.5) * want.side;
     const { room } = want;
     const lift = tall ? 0.94 - room : 0;
-    // Far enough away to fit beside the text, or between the header and the text.
-    const fit = tall ? Math.max(clamp(0.78 / aspect, 1, 1.8) * (view.phone ?? 1), 0.8 / room) : clamp(1.7 / aspect, 1, 1.5);
+    const fit = this.fit(view, room);
     const goal = [
       view.yaw + (this.calm ? 0 : pointer.nx * follow * pointer.inside),
       view.pitch - (this.calm ? 0 : pointer.ny * follow * 0.6 * pointer.inside),
@@ -253,7 +277,7 @@ export class Field {
     gl.useProgram(program);
     gl.uniform1i(at.scene, NAMES.indexOf(want.name));
     const t = this.calm ? 8 : this.t;
-    for (const [name, value] of Object.entries({ t, dt, age: this.calm ? 9 : this.t - this.changedAt, progress: this.progress, energy: this.energy, still: this.calm ? 1 : 0, wind: this.wind, touch: this.pointer.touch, reach: dist }))
+    for (const [name, value] of Object.entries({ t, dt, age: this.calm ? 9 : this.t - this.changedAt, progress: this.progress, energy: this.energy, still: this.calm ? 1 : 0, wind: this.wind, touch: this.pointer.touch, reach: dist, side: this.width / this.height < 0.95 ? 0 : want.side }))
       if (at[name]) gl.uniform1f(at[name], value);
     for (const [name, value] of Object.entries({ camRight: right, camUp: up, camAhead: ahead, camAt: place, ray: this.ray(this.pointer.nx, this.pointer.ny) }))
       if (at[name]) gl.uniform3fv(at[name], value);
@@ -262,7 +286,7 @@ export class Field {
     gl.uniform4fv(at.shocks, shocks);
     const pose = SCENES[want.name].bones;
     if (pose) gl.uniform4fv(at.bones, pose(t));
-    gl.bindVertexArray(this.model(want.name)[this.front]);
+    gl.bindVertexArray(this.model(want.name).arrays[this.front]);
     gl.enable(gl.RASTERIZER_DISCARD);
     gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, to.feedback);
     gl.bindBuffer(gl.ARRAY_BUFFER, null);
@@ -276,16 +300,17 @@ export class Field {
   }
 
   draw() {
-    const { gl, targets, programs } = this;
+    const { gl, sheet, programs, canvas } = this;
     const { right, up, ahead, place, dist, shift, aspect } = this.camera;
     const [near, far] = [0.05, 60];
     const view = [right[0], up[0], -ahead[0], 0, right[1], up[1], -ahead[1], 0, right[2], up[2], -ahead[2], 0,
       ...[right, up, ahead].map((v, i) => (i === 2 ? 1 : -1) * (v[0] * place[0] + v[1] * place[1] + v[2] * place[2])), 1];
     const lens = [LENS / aspect, 0, 0, 0, 0, LENS, 0, 0, -shift[0], -shift[1], (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.sharp.frame);
-    gl.viewport(0, 0, targets.sharp.w, targets.sharp.h);
-    gl.clearColor(0, 0, 0, 1);
+    // Bare wall is 1; every dot takes away its share, so the order doesn't matter.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.frame);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(1, 1, 1, 1);
     gl.depthMask(true);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
@@ -295,15 +320,12 @@ export class Field {
     gl.uniformMatrix4fv(at.view, false, view);
     gl.uniformMatrix4fv(at.lens, false, lens);
     gl.uniform3fv(at.camAt, place);
-    const light = [0, 1, 2].map((i) => right[i] * (-0.5 + this.pointer.nx * this.pointer.inside) + up[i] * (0.65 + this.pointer.ny * 0.5 * this.pointer.inside) - ahead[i] * 0.75);
+    const light = [0, 1, 2].map((i) => right[i] * (-0.6 + 0.5 * this.pointer.nx * this.pointer.inside) + up[i] * (0.66 + 0.35 * this.pointer.ny * this.pointer.inside) - ahead[i] * 0.45);
     const long = Math.hypot(...light);
     gl.uniform3fv(at.light, light.map((v) => v / long));
     gl.uniform1f(at.reach, dist);
-    const fewer = (120000 / this.count) ** 0.4;
-    gl.uniform1f(at.gain, fewer ** -1.4);
-    // The photo is an even grid: on a coarse screen its dots must overlap or it shows stripes.
-    gl.uniform1f(at.least, this.want.name === 'face' && this.ratio < 1.6 ? 2.6 : 1);
-    gl.uniform1f(at.scale, 2.05 * this.ratio * dist * fewer * clamp(this.height / 900, 0.8, 1.35));
+    gl.uniform1f(at.grain, this.grain);
+    gl.uniform1f(at.scale, (LENS * canvas.height) / 2);
     // First only the depth of solid things, so that they hide what is behind them.
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
@@ -314,54 +336,31 @@ export class Field {
     gl.depthMask(false);
     gl.uniform1f(at.mask, 0);
     gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.POINTS, 0, this.count);
 
     gl.disable(gl.DEPTH_TEST);
     gl.bindVertexArray(this.empty);
-    gl.useProgram(programs.star.program);
-    gl.uniform1f(programs.star.at.aspect, aspect);
-    gl.uniform1f(programs.star.at.travel, this.travel);
-    gl.uniform1f(programs.star.at.stretch, Math.min(0.12, this.speed * 0.07));
-    gl.uniform2f(programs.star.at.sway, Math.sin(this.at[0]) * 0.6, this.at[1] * 0.6);
-    gl.drawArrays(gl.LINES, 0, 1800);
+    gl.useProgram(programs.dust.program);
+    gl.uniform1f(programs.dust.at.aspect, aspect);
+    gl.uniform1f(programs.dust.at.travel, this.travel);
+    gl.uniform1f(programs.dust.at.size, 4.6 * this.large * this.ratio);
+    gl.uniform2f(programs.dust.at.sway, Math.sin(this.at[0]) * 0.6, this.at[1] * 0.6);
+    gl.drawArrays(gl.POINTS, 0, 150);
     gl.disable(gl.BLEND);
 
-    const blur = programs.soften;
-    gl.useProgram(blur.program);
-    const pass = (from, to, x, y) => {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, to.frame);
-      gl.viewport(0, 0, to.w, to.h);
-      gl.bindTexture(gl.TEXTURE_2D, from.texture);
-      gl.uniform2f(blur.at.step1, x / to.w, y / to.h);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    };
-    gl.activeTexture(gl.TEXTURE0);
-    gl.uniform1i(blur.at.from, 0);
-    pass(targets.sharp, targets.nearA, 1, 0);
-    pass(targets.nearA, targets.nearB, 0, 1);
-    pass(targets.nearB, targets.wideA, 1.4, 0);
-    pass(targets.wideA, targets.wideB, 0, 1.4);
-    pass(targets.wideB, targets.wideA, 2.4, 0);
-    pass(targets.wideA, targets.wideB, 0, 2.4);
-
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.useProgram(programs.finish.program);
-    ['sharp', 'near', 'wide'].forEach((name, i) => {
-      gl.activeTexture(gl.TEXTURE0 + i);
-      gl.bindTexture(gl.TEXTURE_2D, targets[{ sharp: 'sharp', near: 'nearB', wide: 'wideB' }[name]].texture);
-      gl.uniform1i(programs.finish.at[name], i);
-    });
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
+    gl.uniform1i(programs.finish.at.sheet, 0);
     gl.uniform1f(programs.finish.at.seed, this.calm ? 0 : Math.random());
     const tall = aspect < 0.95;
     gl.uniform1f(programs.finish.at.side, tall ? 0 : clamp(this.at[7] / 0.3, -1, 1));
     gl.uniform1f(programs.finish.at.low, tall ? 1 : 0);
     // Where the text starts, counted from the bottom.
     gl.uniform1f(programs.finish.at.line, this.at[8] + 0.06);
-    gl.uniform1f(programs.finish.at.split, this.calm ? 0 : Math.min(0.012, this.speed * 0.006));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.activeTexture(gl.TEXTURE0);
   }
 
   enter() {
@@ -395,11 +394,13 @@ export class Field {
     this.energy *= Math.exp(-dt * 1.3);
     this.shocks = this.shocks.filter(({ start }) => this.t - start < 1.6);
     this.look(dt);
-    // Changing scenes is a jump through the stars.
+    const { pitch } = this.model(this.scene);
+    this.grain = this.grain ? this.grain + (pitch - this.grain) * (1 - Math.exp(-dt * 3)) : pitch;
+    // The loose dots hurry past when the scene changes.
     const age = this.t - this.changedAt;
     const jump = 1.1 * Math.exp(-(((age - 0.45) / 0.38) ** 2)) + this.at[9] * 0.7;
     this.speed += (jump - this.speed) * (1 - Math.exp(-dt * 6));
-    this.travel += dt * (0.012 + this.speed * 0.5);
+    this.travel += dt * (0.008 + this.speed * 0.25);
     // Two short steps keep the springs steady.
     this.step(dt / 2);
     this.step(dt / 2);
@@ -412,6 +413,7 @@ export class Field {
     this.enter();
     this.progress = this.want.progress;
     this.look(0);
+    this.grain = this.model(this.scene).pitch;
     this.step(0.016);
     this.draw();
   }

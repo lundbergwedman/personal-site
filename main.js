@@ -362,7 +362,7 @@ async function startField() {
   const [{ Field }, { loadAssets, NAMES }] = await Promise.all([import('./field/field.js'), import('./field/scenes.js')]);
   const [assets] = await Promise.all([loadAssets(), document.fonts?.load('600 30px Inter')]);
   const small = Math.min(window.innerWidth, window.innerHeight) < 700;
-  field = Field.create(canvas, assets, { count: small ? 48000 : 120000, calm: reduced.matches });
+  field = Field.create(canvas, assets, { count: small ? 26000 : 60000, calm: reduced.matches });
   if (!field) return;
   readScroll();
   root.classList.add('alive');

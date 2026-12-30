@@ -2,9 +2,10 @@
 // The page picks one with data-scene. How a scene moves is in shaders.js, under its name.
 //
 // `view(p, t)` gets the scroll through the scene (0..1) and the seconds so far. `yaw` and
-// `pitch` turn the camera around `look`, `dist` is how far away it is.
+// `pitch` turn the camera around `look`, `dist` is how far away it is. `dot` is how large the
+// dots are, in pixels on a screen 900 high: smaller where there is more to draw.
 
-import { cells, hash, Kit, letters } from './kit.js';
+import { hash, Kit, letters, picture } from './kit.js';
 import { gym, pose } from './gym.js';
 
 const TAU = Math.PI * 2;
@@ -12,232 +13,111 @@ const GOLDEN = 2.399963229728653;
 const mix = (a, b, u) => a + (b - a) * u;
 const ease = (x) => { const u = Math.max(0, Math.min(1, x)); return u * u * (3 - 2 * u); };
 const ramp = (a, b, x) => ease((x - a) / (b - a));
+const steps = (n, make) => Array.from({ length: n + 1 }, (_, i) => make(i / n));
 
-const RED = [1, 0.23, 0.35];
-const GREEN = [0.36, 0.95, 0.62];
-const GOLD = [1, 0.8, 0.45];
-const BLUE = [0.5, 0.72, 1];
-const VIOLET = [0.74, 0.62, 1];
-const CYAN = [0.45, 0.88, 0.95];
-const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+/** Loose dots that leave a ball of radius `r`. */
+const leaving = (kit, r, n) => kit.put(n, (dot, i) => {
+  const up = 1 - (2 * (i + 0.5)) / n;
+  const s = Math.sqrt(1 - up * up);
+  dot.x = Math.cos(i * GOLDEN) * s * r; dot.y = up * r; dot.z = Math.sin(i * GOLDEN) * s * r;
+  dot.param = hash(i + 3);
+}, { group: 98, solid: 0, size: 0.85 });
 
-/** Turned on a lathe: `profile(u)` gives [radius, height] for u in 0..1. */
-function lathe(kit, weight, profile, o) {
-  return kit.add(weight, (dot, i) => {
-    const u = (i * 0.7548776662466927 + 0.5) % 1;
-    const angle = i * GOLDEN;
-    const [r, y] = profile(u);
-    const [r2, y2] = profile(Math.min(1, u + 0.004));
-    const slope = Math.hypot(r2 - r, y2 - y) || 1;
-    const out = Math.abs(y2 - y) / slope;
-    dot.x = Math.cos(angle) * r; dot.z = Math.sin(angle) * r; dot.y = y;
-    dot.nx = Math.cos(angle) * out; dot.nz = Math.sin(angle) * out;
-    dot.ny = ((r2 - r) / slope) * (y2 < y ? 1 : -1);
-  }, o);
-}
-
-/** The photo, flat: every dot lies in one plane and takes its light from the picture. */
+const FACE_SIZE = 2.5 / 800;
+/** The photo as rows of dots over its real relief. Made outside the page; see data/README.md. */
 function face(kit, { portrait }) {
-  const { width: w, height: h, data } = portrait;
-  const at = (x, y, c) => data[(Math.max(0, Math.min(h - 1, y | 0)) * w + Math.max(0, Math.min(w - 1, x | 0))) * 4 + c] / 255;
-  const smooth = (x, y, c) => {
-    const [i, j] = [Math.floor(x), Math.floor(y)];
-    const [u, v] = [x - i, y - j];
-    return mix(mix(at(i, j, c), at(i + 1, j, c), u), mix(at(i, j + 1, c), at(i + 1, j + 1, c), u), v);
-  };
-  // The photo's background is white; stay a little inside the outline.
-  const inside = (x, y) => [[0, 0], [-3, 0], [3, 0], [0, -3]].every(([a, b]) => at(x + a, y + b, 2) > 0.5);
-  let area = 0;
-  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (inside(x, y)) area += 4;
-  // An even grid with one dot in each spot: two in the same place would shine as a speck.
-  const lay = (n) => {
-    for (let pitch = Math.sqrt((area / n) * 1.1547); ; pitch *= 1.002) {
-      const spots = [];
-      for (let row = 0, y = 0; y < h; row++, y += pitch * 0.866)
-        for (let x = (row % 2) * pitch * 0.5; x < w; x += pitch) if (inside(x, y)) spots.push([x, y]);
-      if (spots.length <= n) return spots;
-    }
-  };
-  let spots;
-  const size = 2.5 / h;
-  kit.add(95, (dot, i, n) => {
-    if (i === 0) spots = lay(n);
-    const [x, y] = spots[i % spots.length];
-    // A touch soft, so skin stays skin.
-    const light = 0.6 * smooth(x, y, 0) + 0.1 * (smooth(x - 1.2, y, 0) + smooth(x + 1.2, y, 0) + smooth(x, y - 1.2, 0) + smooth(x, y + 1.2, 0));
-    dot.x = (x - w * 0.475) * size;
-    dot.y = (h * 0.45 - y) * size;
-    dot.z = 0;
-    const fade = ease((h - y) / (h * 0.3)) * ease(x / (w * 0.14)) * ease((w - x) / (w * 0.14));
-    // Detail against the surroundings, so eyes, brows and hair stay readable.
-    const around = [[-9, 0], [9, 0], [0, -9], [0, 9]].reduce((sum, [u, v]) => sum + (inside(x + u, y + v) ? smooth(x + u, y + v, 0) : light), 0) / 4;
-    const crisp = Math.max(0, Math.min(1.2, light + (light - around) * 0.75));
-    dot.a = i < spots.length ? (0.12 + crisp ** 1.8 * 1.6) * fade : 0;
-    dot.size = 0.55 + crisp * 0.6;
-  });
+  kit.put(portrait.length / 4, (dot, i) => {
+    const [x, y, z, a] = portrait.subarray(i * 4, i * 4 + 4);
+    dot.x = (x / 40) * FACE_SIZE;
+    dot.y = (-15 - y / 40) * FACE_SIZE;
+    // Shallow: seen from this close, its full depth would stretch the face.
+    dot.z = (z / 40 - 560) * FACE_SIZE * 0.2;
+    dot.size = 1.08 * (0.74 + 0.26 * Math.max(0, Math.min(1, (z / 28800 - 0.45) / 0.5)));
+    dot.a = a / 32000;
+    dot.param = hash(i);
+  }, { solid: 0 });
 }
 
-function galaxy(kit) {
-  kit.add(80, (dot, i) => {
-    const r = hash(i) ** 0.62 * 2;
-    const arm = ((i % 4) / 4) * TAU;
-    const loose = (hash(i + 7919) - 0.5) ** 3 * 4 * (0.5 + 0.5 * r);
-    const angle = arm + Math.log(r + 0.22) * 2.6 + loose;
-    dot.x = Math.cos(angle) * r;
-    dot.z = Math.sin(angle) * r;
-    dot.y = (hash(i + 31) - 0.5) * 0.24 * Math.exp(-r * 1.1) + (hash(i + 77) - 0.5) * 0.04;
-    const hot = Math.exp(-r * 1.8);
-    const pink = hash(i + 5) > 0.93;
-    const far = pink ? [1, 0.5, 0.72] : [0.62, 0.78, 1];
-    [dot.r, dot.g, dot.b] = [1, 0.9, 0.74].map((c, k) => mix(far[k], c, hot));
-    dot.a = 0.35 + 1.1 * hot + (hash(i + 11) > 0.985 ? 2.4 : 0);
-    dot.size = hash(i + 11) > 0.985 ? 1.8 : 0.6 + 0.6 * hash(i + 3);
-  }, { solid: 0 });
-  kit.add(14, (dot, i) => {
-    const r = hash(i + 0.5) ** 2 * 0.42;
-    const up = hash(i + 9) * 2 - 1;
-    const s = Math.sqrt(1 - up * up);
-    dot.x = Math.cos(i * GOLDEN) * s * r; dot.z = Math.sin(i * GOLDEN) * s * r; dot.y = up * r * 0.6;
-  }, { solid: 0, col: [1, 0.88, 0.7], a: 1.3, size: 0.8 });
-  // A halo of loose stars.
-  kit.add(8, (dot, i) => {
-    const r = 1 + hash(i + 2) * 2.4;
-    const up = (hash(i + 4) * 2 - 1) * 0.6;
-    dot.x = Math.cos(i * GOLDEN) * r; dot.z = Math.sin(i * GOLDEN) * r; dot.y = up * r * 0.5;
-  }, { solid: 0, a: 0.5, size: 0.7 });
+/** A sheet of dots; the waves are in the shader. */
+function sea(kit) {
+  const [w, h] = [4.6, 4];
+  const across = Math.round(w / kit.pitch);
+  const down = Math.round(h / kit.pitch);
+  for (let row = 0; row <= down; row++) kit.put(across, (dot, i) => {
+    dot.x = ((i + (row % 2) * 0.5) / across - 0.5) * w;
+    dot.z = (row / down - 0.5) * h;
+    dot.ny = 1;
+    const edge = Math.hypot(dot.x / (w / 2), dot.z / (h / 2));
+    if (edge > 0.72 + 0.3 * hash(row * 997 + i)) dot.a = 0;
+  });
 }
 
 const LON = (11.97 * Math.PI) / 180;
 const LAT = (57.7 * Math.PI) / 180;
 const onEarth = (lat, lon, r = 1) => [Math.cos(lat) * Math.sin(lon) * r, Math.sin(lat) * r, Math.cos(lat) * Math.cos(lon) * r];
 
-function earth(kit, { land }, count) {
-  const tries = count * 2.6;
-  const ground = [];
-  for (let i = 0; i < tries; i++) {
-    const y = 1 - (2 * (i + 0.5)) / tries;
+function earth(kit, { land }) {
+  kit.fill(4 * Math.PI, (dot, i, n) => {
+    const y = 1 - (2 * (i + 0.5)) / n;
     const lon = ((i * GOLDEN) % TAU) - Math.PI;
-    const px = Math.floor(((lon + Math.PI) / TAU) * land.width);
-    const py = Math.floor((Math.acos(y) / Math.PI) * land.height);
-    if (land.data[(py * land.width + px) * 4] > 127) ground.push(y, lon);
-  }
-  kit.add(70, (dot, i, n) => {
-    const k = Math.floor(((i + 0.5) / n) * (ground.length / 2)) * 2;
-    const y = ground[k];
-    const lon = ground[k + 1];
     const s = Math.sqrt(1 - y * y);
-    dot.nx = Math.sin(lon) * s; dot.ny = y; dot.nz = Math.cos(lon) * s;
-    dot.x = dot.nx; dot.y = y; dot.z = dot.nz;
-    const [gx, gy, gz] = onEarth(LAT, LON);
-    const close = Math.max(0, dot.x * gx + dot.y * gy + dot.z * gz);
-    dot.a = 0.95 + 0.9 * close ** 60;
-    dot.g = 1 - 0.12 * close ** 60; dot.b = 1 - 0.4 * close ** 60;
+    dot.x = dot.nx = Math.sin(lon) * s; dot.y = dot.ny = y; dot.z = dot.nz = Math.cos(lon) * s;
+    dot.group = land((lon + Math.PI) / TAU, Math.acos(y) / Math.PI) ? 1 : 0;
   });
-  kit.ball([0, 0, 0], 0.994, { a: 0.3, col: BLUE, d: 1.1, size: 0.8 });
-  // Air.
-  kit.ball([0, 0, 0], 1.05, { a: 0.09, col: BLUE, solid: 0, d: 0.5 });
-  kit.add(1.6, (dot) => { [dot.x, dot.y, dot.z] = onEarth(LAT, LON); }, { group: 1, col: GOLD, a: 2, solid: 0, param: (i) => (i % 3) / 3 });
-  kit.line([onEarth(LAT, LON), onEarth(LAT, LON, 1.42)], 1.6, { group: 2, col: GOLD, a: 2.6, wide: 0.006 });
-  kit.ball(onEarth(LAT, LON, 1.43), 0.022, { group: 2, col: GOLD, a: 3, d: 30, solid: 0 });
-  kit.ball([1.5, 0.35, 0], 0.13, { group: 3, a: 0.9, d: 2 });
-  kit.ring([0, 0, 0], 1.62, 1.625, 'y', { group: 4, a: 0.7, param: 0, d: 1.6 });
+  // Göteborg: a pin, and rings that spread from it.
+  kit.line([onEarth(LAT, LON), onEarth(LAT, LON, 1.34)], { group: 2 });
+  kit.ball(onEarth(LAT, LON, 1.38), 0.045, { group: 2 });
+  for (let ring = 0; ring < 3; ring++) kit.put(46, (dot, i, n) => {
+    [dot.x, dot.y, dot.z] = onEarth(LAT, LON);
+    dot.param = ring / 3 + (i / n) * 0.3333;
+  }, { group: 3, solid: 0 });
 }
 
-function orbits(kit) {
-  kit.ball([0, 0, 0], 0.36, { col: [1, 0.74, 0.36], a: 1.3, d: 5, group: 0 });
-  const away = (g) => 0.55 + g * 0.33 + (g > 4.5 ? 0.35 : 0);
-  const planets = [[0.05, [0.85, 0.8, 0.75]], [0.085, [1, 0.85, 0.62]], [0.09, BLUE], [0.065, [1, 0.5, 0.36]], [0.21, [1, 0.86, 0.72]], [0.16, [1, 0.92, 0.72]]];
-  planets.forEach(([r, col], i) => {
-    const g = i + 1;
-    kit.add(4 * Math.PI * r * r * 9, (dot, k, n) => {
-      const up = 1 - (2 * (k + 0.5)) / n;
-      const s = Math.sqrt(1 - up * up);
-      dot.nx = Math.cos(k * GOLDEN) * s; dot.ny = up; dot.nz = Math.sin(k * GOLDEN) * s;
-      dot.x = dot.nx * r; dot.y = up * r; dot.z = dot.nz * r;
-      if (g === 5) dot.a *= 0.65 + 0.55 * Math.sin(up * 16);
-    }, { group: g, col, a: 1.05 });
-    const R = away(g);
-    kit.ring([0, 0, 0], R - 0.003, R + 0.003, 'y', { group: 30, a: 0.6, d: 2.2 });
+/** One body of liquid that lets go of others. Their places are in the shader. */
+function cells(kit) {
+  [0.62, 0.3, 0.24, 0.19, 0.14, 0.1].forEach((r, g) => {
+    kit.ball([0, 0, 0], r, { group: g, param: r });
+    if (g) kit.put(Math.round(0.9 / kit.pitch), () => {}, { group: 10 + g, param: (i, n) => i / n, solid: 0 });
   });
-  // Saturn's rings, tipped, and the asteroid belt.
-  kit.add(1.9, (dot, i, n) => {
-    const u = (i + 0.5) / n;
-    const r = u < 0.6 ? mix(0.22, 0.31, u / 0.6) : mix(0.33, 0.38, (u - 0.6) / 0.4);
-    const x = Math.cos(i * GOLDEN) * r;
-    dot.x = x * 0.92; dot.z = Math.sin(i * GOLDEN) * r; dot.y = x * 0.4;
-  }, { group: 6, col: [1, 0.9, 0.74], a: 1.1, solid: 0 });
-  kit.add(2, (dot, i) => {
-    const r = 2.2 + (hash(i) - 0.5) * 0.24;
-    dot.x = Math.cos(i * GOLDEN) * r; dot.z = Math.sin(i * GOLDEN) * r; dot.y = (hash(i + 3) - 0.5) * 0.08;
-  }, { group: 21, a: 0.6, solid: 0, size: 0.8 });
 }
 
 function candles(kit) {
-  let price = 0;
+  // Down, doubt, and then up.
+  const prices = [0.3, 0.42, 0.36, 0.24, 0.3, 0.16, 0.05, 0.12, 0.02, 0.1, 0.24, 0.18, 0.34, 0.5, 0.43, 0.6, 0.78, 0.7, 0.92, 1.12, 1.3];
+  const y = (v) => v * 1.05 - 0.62;
   const middles = [];
-  for (let i = 0; i < 28; i++) {
-    const open = price;
-    price += (hash(i * 1.7 + 4) - 0.44) * 0.3 + (i > 15 ? 0.035 : 0);
-    const y = (v) => v * 0.52 - 0.2;
-    const x = (i - 13.5) * 0.105;
-    const col = price >= open ? GREEN : RED;
-    const tall = Math.max(0.03, Math.abs(price - open) * 0.52);
-    kit.box([x, (y(open) + y(price)) / 2, 0], [0.07, tall, 0.07], { col, group: i, a: 1.25, d: 2.4, edge: 0.7 });
-    kit.line([[x, Math.min(y(open), y(price)) - 0.05 - hash(i) * 0.09, 0], [x, Math.max(y(open), y(price)) + 0.05 + hash(i + 50) * 0.1, 0]], 0.06, { col, group: i, a: 1.3 });
-    // Volume, standing on the floor behind.
-    const bulk = 0.08 + hash(i + 90) * 0.24;
-    kit.box([x, -0.75 + bulk / 2, -0.38], [0.07, bulk, 0.07], { group: i, a: 0.45, d: 1.2 });
-    middles.push([x, y((open + price) / 2) + 0.13, 0.16]);
+  for (let i = 0; i < 20; i++) {
+    const [open, price] = [prices[i], prices[i + 1]];
+    const x = (i - 9.5) * 0.15;
+    const up = price >= open;
+    const tall = Math.max(0.05, Math.abs(price - open) * 1.05);
+    const o = { group: i, a: up ? 2.4 : 0.8 };
+    kit.box([x, (y(open) + y(price)) / 2, 0], [0.095, tall, 0.095], o);
+    kit.line([[x, Math.min(y(open), y(price)) - 0.05 - hash(i) * 0.09, 0], [x, Math.max(y(open), y(price)) + 0.05 + hash(i + 50) * 0.1, 0]], o);
+    middles.push([x, y((open + price) / 2) + 0.2, 0.2]);
   }
-  kit.line(middles, 0.11, { group: 90, a: 1.6, wide: 0.008 });
-  for (let i = 0; i <= 12; i++) {
-    kit.line([[-1.6, -0.76, -0.8 + i * 0.13], [1.6, -0.76, -0.8 + i * 0.13]], 0.02, { group: 91, a: 0.4 });
-    kit.line([[-1.6 + i * 0.2667, -0.76, -0.8], [-1.6 + i * 0.2667, -0.76, 0.76]], 0.02, { group: 91, a: 0.4 });
-  }
+  kit.line(middles, { group: 90 });
+  for (const z of steps(9, (u) => mix(-0.8, 0.8, u))) kit.line([[-1.6, -0.76, z], [1.6, -0.76, z]], { group: 91, a: 0.22 });
 }
 
 function city(kit) {
-  const step = 0.31;
-  for (let i = -5; i <= 5; i++) for (let j = -5; j <= 5; j++) {
+  const step = 0.36;
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) {
     const far = Math.hypot(i, j);
-    if (far > 5.4) continue;
+    if (far > 4.5) continue;
     const seed = i * 13 + j * 57;
-    const h = 0.1 + (0.25 + hash(seed) * 1.15) * Math.exp(-far * far * 0.075) * (hash(seed + 3) > 0.12 ? 1 : 0.4);
-    const w = 0.15 + hash(seed + 1) * 0.06;
-    const t = 0.15 + hash(seed + 2) * 0.06;
-    const at = [i * step, -0.6 + h / 2, j * step];
-    const group = Math.floor(far * 9);
-    kit.box(at, [w, h, t], { group, a: 0.8, d: 0.8, edge: 1 });
-    // Lit windows in rows.
-    const rows = Math.floor(h / 0.045);
-    kit.add((w + t) * h * 2.6, (dot, k) => {
-      const row = Math.floor(hash(k + seed) * rows);
-      const side = Math.floor(hash(k * 3 + seed) * 4);
-      const u = (Math.floor(hash(k * 7 + seed) * 5) + 0.5) / 5 - 0.5;
-      const jitter = (hash(k * 11) - 0.5) * 0.012;
-      dot.y = -0.6 + (row + 0.5) * (h / rows) + jitter;
-      dot.x = at[0] + (side < 2 ? u * w + jitter : (side === 2 ? 0.502 : -0.502) * w);
-      dot.z = at[2] + (side < 2 ? (side ? 0.502 : -0.502) * t : u * t + jitter);
-      dot.nx = side === 2 ? 1 : side === 3 ? -1 : 0;
-      dot.nz = side === 1 ? 1 : side === 0 ? -1 : 0;
-      if (hash(row * 5 + Math.floor(u * 9) + side * 31 + seed) < 0.42) dot.a = 0;
-      if (hash(row + seed * 3) > 0.6) [dot.r, dot.g, dot.b] = GOLD;
-    }, { group, param: 1, a: 3.4, size: 1.05 });
-    if (far < 1.5) kit.line([[at[0], h - 0.6, at[2]], [at[0], h - 0.42, at[2]]], 0.05, { group, a: 1.6 });
+    const h = 0.1 + (0.3 + hash(seed) * 1.25) * Math.exp(-far * far * 0.1) * (hash(seed + 3) > 0.12 ? 1 : 0.4);
+    kit.box([i * step, -0.6 + h / 2, j * step], [0.2 + hash(seed + 1) * 0.05, h, 0.2 + hash(seed + 2) * 0.05], { group: Math.floor(far * 9) });
   }
   // Traffic between the blocks.
-  for (let i = -5; i < 5; i++) for (const lane of [-1, 1]) {
-    const c = (i + 0.5) * step + lane * 0.018;
-    const col = lane > 0 ? [1, 0.9, 0.75] : RED;
+  for (let i = -4; i < 4; i++) for (const lane of [-1, 1]) {
+    const c = (i + 0.5) * step + lane * 0.022;
     const speed = lane * (0.1 + 0.1 * hash(i + lane));
-    const put = (axis) => (dot, k) => {
-      const run = (Math.floor(hash(k + i) * 9) / 9 + hash(k * 3) * 0.05 - 0.5) * 3.4;
+    for (const axis of [0, 1]) kit.put(12, (dot, k) => {
+      const run = (hash(k * 3 + i) - 0.5) * 3.4;
       dot.x = axis ? c : run; dot.z = axis ? run : c; dot.y = -0.585;
-    };
-    kit.add(0.05, put(0), { group: 90, param: speed, col, a: 2, solid: 0 });
-    kit.add(0.05, put(1), { group: 91, param: speed, col, a: 2, solid: 0 });
+    }, { group: 90 + axis, param: speed, solid: 0 });
   }
-  kit.ring([0, -0.6, 0], 0, 1.9, 'y', { group: 95, a: 0.22, d: 0.25 });
 }
 
 const SCREEN = { w: 1.86, h: 1.14, y: -0.56, z: -0.5, lean: 0.26 };
@@ -247,54 +127,50 @@ const onScreen = (u, v, lift = 0) => {
 };
 
 function computer(kit) {
-  kit.box([0, -0.6, 0.12], [1.9, 0.05, 1.2], { a: 0.6, d: 0.7, edge: 0.9 });
+  kit.box([0, -0.6, 0.12], [1.9, 0.05, 1.2], { a: 0.5 });
   for (let row = 0; row < 5; row++) for (let i = 0; i < 13; i++) {
     if (row === 4 && i > 3 && i < 9) continue;
-    kit.box([(i - 6) * 0.128, -0.565, -0.28 + row * 0.115], [0.1, 0.018, 0.088], { a: 0.75, d: 0.9, edge: 0.5 });
+    kit.box([(i - 6) * 0.128, -0.55, -0.28 + row * 0.115], [0.085, 0.02, 0.07]);
   }
-  kit.box([0, -0.565, 0.18], [0.6, 0.018, 0.088], { a: 0.75 });
-  kit.box([0, -0.57, 0.49], [0.62, 0.012, 0.36], { a: 0.5, d: 0.6 });
-  const corner = (u, v) => onScreen(u, v);
-  kit.line([corner(0, 0.02), corner(0, 1), corner(1, 1), corner(1, 0.02), corner(0, 0.02)], 0.5, { a: 1.1, wide: 0.02 });
-  // The back of the lid, so nothing shines through it.
-  kit.add(2.1 * 0.6, (dot, i) => {
+  kit.box([0, -0.55, 0.18], [0.6, 0.02, 0.07]);
+  for (const inset of [0, 1]) {
+    const [u, v] = [(inset * kit.pitch) / SCREEN.w, (inset * kit.pitch) / SCREEN.h];
+    kit.line([onScreen(u, 0.02), onScreen(u, 1 - v), onScreen(1 - u, 1 - v), onScreen(1 - u, 0.02), onScreen(u, 0.02)]);
+  }
+  // The lid, so nothing shows through it.
+  kit.fill(SCREEN.w * SCREEN.h, (dot, i) => {
     [dot.x, dot.y, dot.z] = onScreen((i * 0.7548776662466927) % 1, 0.02 + 0.98 * ((i * 0.5698402909980532) % 1), -0.03);
     dot.nz = Math.cos(SCREEN.lean); dot.ny = Math.sin(SCREEN.lean);
-  }, { a: 0.1 });
+  }, { a: 0 });
 }
 
 function laptop(kit) {
   computer(kit);
-  const tokens = [VIOLET, CYAN, [1, 1, 1], GOLD, [1, 0.62, 0.42], GREEN];
-  let order = 0;
-  const lines = 15;
+  const lines = 11;
+  const thick = kit.pitch / SCREEN.h;
   for (let line = 0; line < lines; line++) {
-    const depth = [0, 1, 1, 2, 2, 3, 2, 1, 0, 0, 1, 2, 2, 1, 0][line];
-    let u = 0.1 + depth * 0.045;
-    const v = 0.93 - line * 0.06;
-    kit.line([onScreen(0.045, v, 0.01), onScreen(0.065, v, 0.01)], 0.4, { a: 0.6, wide: 0.012 });
+    const depth = [0, 1, 1, 2, 3, 2, 1, 0, 1, 2, 1][line];
+    let u = 0.11 + depth * 0.05;
+    const v = 0.91 - line * 0.077;
     const words = 1 + Math.floor(hash(line * 3 + 1) * 4);
     for (let w = 0; w < words; w++) {
-      const long = 0.035 + hash(line * 7 + w * 3) * 0.13;
+      const long = 0.05 + hash(line * 7 + w * 3) * 0.15;
       if (u + long > 0.95) break;
       const at = (line + w / words) / lines;
-      kit.line([onScreen(u, v, 0.012), onScreen(u + long, v, 0.012)], 1.25, { group: 1, col: tokens[Math.floor(hash(line * 5 + w * 11) * tokens.length)], a: 1.25, wide: 0.022, param: (i, n) => at + (i / n) * (1 / words / lines) });
-      u += long + 0.022;
-      order++;
+      const a = [1, 0.45, 0.75, 0.3][Math.floor(hash(line * 5 + w * 11) * 4)];
+      for (const row of [0, 1]) kit.line([onScreen(u, v - row * thick, 0.012), onScreen(u + long, v - row * thick, 0.012)], { group: 1, a, param: (i, n) => at + (i / n) * (1 / words / lines) });
+      u += long + 0.035;
     }
   }
-  kit.line([onScreen(0.12, 0.045, 0.012), onScreen(0.12, 0.09, 0.012)], 2, { group: 2, a: 2, wide: 0.02 });
 }
 
 function chart(kit) {
   computer(kit);
   const tall = [0.22, 0.34, 0.28, 0.46, 0.4, 0.62, 0.55, 0.8, 0.98];
-  tall.forEach((h, i) => {
-    kit.box([(i - 4) * 0.19, -0.35 + h / 2, -0.12], [0.11, h, 0.11], { group: 10 + i, col: i === 8 ? GREEN : [1, 1, 1], a: 1.2, d: 2.4, edge: 0.8 });
-  });
-  kit.line(tall.map((h, i) => [(i - 4) * 0.19, -0.35 + h + 0.12, -0.12]), 0.35, { group: 20, col: GREEN, a: 1.8, wide: 0.012 });
-  tall.forEach((h, i) => kit.ball([(i - 4) * 0.19, -0.35 + h + 0.12, -0.12], 0.02, { group: 20, col: GREEN, a: 2, d: 14, solid: 0 }));
-  for (let row = 0; row < 6; row++) kit.line([onScreen(0.08, 0.15 + row * 0.15, 0.01), onScreen(0.92, 0.15 + row * 0.15, 0.01)], 0.12, { a: 0.45, group: 0 });
+  const top = tall.map((h, i) => [(i - 4) * 0.19, -0.35 + h + 0.12, -0.12]);
+  tall.forEach((h, i) => kit.box([(i - 4) * 0.19, -0.35 + h / 2, -0.12], [0.11, h, 0.11], { group: 10 + i }));
+  kit.line(top, { group: 20 });
+  top.forEach((at) => kit.ball(at, 0.03, { group: 20 }));
 }
 
 function bulb(kit) {
@@ -304,97 +180,93 @@ function bulb(kit) {
     const k = (a - 2.05) / 0.37;
     return [mix(Math.sin(2.05) * 0.68, 0.27, ease(k)), mix(0.3 + Math.cos(2.05) * 0.68, -0.55, k)];
   };
-  lathe(kit, 6.5, glass, { a: 0.55, solid: 0 });
-  for (let i = 0; i < 5; i++) kit.line(Array.from({ length: 40 }, (_, n) => { const a = (n / 39) * TAU; return [Math.cos(a) * 0.285, -0.6 - i * 0.075 - (n / 39) * 0.075, Math.sin(a) * 0.285]; }), 0.3, { a: 1.3, wide: 0.02 });
-  kit.tube([0, -0.56, 0], [0, -0.98, 0], 0.26, 0.25, { a: 0.7, d: 1.4 });
-  lathe(kit, 0.4, (u) => [0.25 * (1 - u * 0.75), -0.98 - u * 0.13], { a: 1 });
-  // Supports and the filament.
-  for (const s of [-1, 1]) kit.line([[s * 0.07, -0.5, 0], [s * 0.1, 0, 0], [s * 0.24, 0.3, 0]], 0.18, { a: 0.9 });
-  kit.line(Array.from({ length: 240 }, (_, n) => { const u = n / 239; const a = u * TAU * 11; return [mix(-0.24, 0.24, u), 0.3 + 0.1 * Math.sin(u * Math.PI) + Math.cos(a) * 0.035, Math.sin(a) * 0.035]; }), 0.6, { group: 1, col: [1, 0.72, 0.32], a: 1.7, wide: 0.006 });
-  kit.add(3.4, (dot, i, n) => {
-    // Rays: rows of dots that leave the bulb.
+  kit.lathe(steps(60, glass), { a: 0.75, solid: 0, group: 3 });
+  // The screw, its threads pressed into it, and the foot.
+  kit.lathe(steps(40, (u) => [0.27 + 0.022 * Math.sin(u * TAU * 4), mix(-0.55, -0.95, u)]));
+  kit.lathe(steps(6, (u) => [0.25 * (1 - u * 0.75), -0.96 - u * 0.12]));
+  for (const s of [-1, 1]) kit.line([[s * 0.07, -0.5, 0], [s * 0.1, 0, 0], [s * 0.24, 0.3, 0]]);
+  for (const lift of [0, 1, 2]) kit.line(steps(80, (u) => [mix(-0.24, 0.24, u), 0.3 + lift * kit.pitch * 0.8 + 0.07 * Math.sin(u * TAU * 3), 0.05 * Math.cos(u * TAU * 3)]), { group: 1 });
+  // Rays: rows of dots that leave the bulb.
+  kit.put(90 * 9, (dot, i) => {
     const ray = i % 90;
     const up = 1 - (2 * (ray + 0.5)) / 90;
     const s = Math.sqrt(1 - up * up);
     dot.x = Math.cos(ray * GOLDEN) * s; dot.z = Math.sin(ray * GOLDEN) * s; dot.y = up + 0.3;
-    dot.param = (Math.floor(i / 90) / Math.ceil(n / 90) + hash(ray)) % 1;
-  }, { group: 2, col: [1, 0.84, 0.56], a: 1, solid: 0 });
+    dot.param = Math.floor(i / 90) / 9;
+  }, { group: 2, solid: 0 });
 }
 
 function phone(kit) {
-  const [w, h, t] = [1.02, 2.08, 0.1];
-  const round = (r, k) => Array.from({ length: 65 }, (_, n) => {
-    const a = (n / 64) * TAU + 0.0001;
-    const c = Math.sign(Math.cos(a)) * (w / 2 - r) + Math.cos(a) * r;
-    const s = Math.sign(Math.sin(a)) * (h / 2 - r) + Math.sin(a) * r;
-    return [c, s, k];
+  const [w, h, t] = [1.02, 2.08, 0.12];
+  const round = (r, k) => steps(96, (u) => {
+    const a = u * TAU + 0.0001;
+    return [Math.sign(Math.cos(a)) * (w / 2 - r) + Math.cos(a) * r, Math.sign(Math.sin(a)) * (h / 2 - r) + Math.sin(a) * r, k];
   });
-  for (const z of [-t / 2, -t / 4, 0, t / 4, t / 2]) kit.line(round(0.17, z), 0.17, { a: Math.abs(z) > 0.04 ? 1.5 : 0.7 });
-  kit.box([0, 0, 0], [w - 0.1, h - 0.1, t * 0.8], { a: 0.1, d: 0.6, edge: 0 });
-  kit.line([[-0.11, h / 2 - 0.12, 0.06], [0.11, h / 2 - 0.12, 0.06]], 0.5, { a: 1.2, wide: 0.05 });
-  const note = (text, y, size, group, o) => {
-    const image = letters(text, 300, 40, `${o?.bold ? 700 : 500} ${size}px Inter, system-ui, sans-serif`);
-    kit.slab(image, [0.98, 0.1307, 0], [0, y, 0.062], { group, d: 7, solid: 0, a: 1.35, size: 0.7, param: (i, n) => i / n, ...o });
+  for (const u of steps(Math.max(2, Math.round(t / kit.pitch)), (u) => u - 0.5)) kit.line(round(0.17, u * t), { a: Math.abs(u) > 0.4 ? 1 : 0.6 });
+  kit.box([0, 0, 0], [w - 0.12, h - 0.12, t * 0.8], { a: 0 });
+  kit.line([[-0.11, h / 2 - 0.13, 0.06], [0.11, h / 2 - 0.13, 0.06]]);
+  // Notes: a heading and lines of words, written one after the other.
+  const write = (y, words, rows, group) => {
+    let x = -0.38;
+    for (const long of words) {
+      for (let row = 0; row < rows; row++) kit.line([[x, y - row * kit.pitch, 0.062], [x + long, y - row * kit.pitch, 0.062]], { group, param: (i, n) => (x + 0.38 + (i / n) * long) / 0.8 });
+      x += long + 0.07;
+    }
   };
-  note('Notes', 0.7, 34, 1, { bold: true });
-  ['Bench 80 kg x 8', 'Bench 80 kg x 7', 'Squat 100 kg x 5', 'Squat 100 kg x 5', 'Deadlift 140 x 3', 'Pull-ups 12, 10, 8', 'Next week: +2.5 kg'].forEach((text, i) => {
-    note(text, 0.47 - i * 0.185, 27, 2 + i, i === 6 ? { col: GOLD } : {});
-    kit.line([[-0.4, 0.38 - i * 0.185, 0.062], [0.4, 0.38 - i * 0.185, 0.062]], 0.05, { a: 0.45 });
-  });
-  kit.line([[-0.16, -h / 2 + 0.09, 0.06], [0.16, -h / 2 + 0.09, 0.06]], 0.3, { a: 1.3, wide: 0.012 });
+  write(0.7, [0.34], 3, 1);
+  [[0.24, 0.12, 0.06], [0.24, 0.12, 0.06], [0.2, 0.17, 0.06], [0.2, 0.17, 0.06], [0.33, 0.14], [0.28, 0.09, 0.09], [0.16, 0.22, 0.14]]
+    .forEach((words, i) => write(0.44 - i * 0.19, words, 2, 2 + i));
 }
 
+const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 function clock(kit) {
   const font = `700 118px ${MONO}`;
-  kit.slab(letters('04 45', 380, 120, font), [2.3, 0.726, 0.2], [0, 0, 0], { a: 1.2, d: 2 });
-  kit.slab(letters(':', 380, 120, font), [2.3, 0.726, 0.2], [0, 0, 0], { group: 1, col: RED, a: 1.8, d: 3 });
+  kit.slab(letters('04 45', 380, 120, font), [2.3, 0.726, 0.2]);
+  kit.slab(letters(':', 380, 120, font), [2.3, 0.726, 0.2], [0, 0, 0], { group: 1 });
   for (let i = 0; i < 60; i++) {
     const a = Math.PI / 2 - (i / 60) * TAU;
-    const long = i % 5 ? 0.05 : 0.12;
-    kit.line([[Math.cos(a) * 1.4, Math.sin(a) * 1.4, 0], [Math.cos(a) * (1.4 - long), Math.sin(a) * (1.4 - long), 0]], 0.7, { group: 2, param: i / 60, a: 1.3, wide: 0.018 });
+    const long = i % 5 ? 0.06 : 0.14;
+    kit.line([[Math.cos(a) * 1.4, Math.sin(a) * 1.4, 0], [Math.cos(a) * (1.4 - long), Math.sin(a) * (1.4 - long), 0]], { group: 2, param: i / 60 });
   }
-  kit.add(1, (dot, i) => {
-    const a = i * GOLDEN;
-    const r = 1.52 + hash(i) ** 2 * 0.5;
-    dot.x = Math.cos(a) * r; dot.y = Math.sin(a) * r; dot.z = (hash(i + 4) - 0.5) * 0.2;
-  }, { group: 3, a: 0.5, solid: 0, size: 0.8 });
+}
+
+/** What Repit is about: food, training and sleep. Each turns around its own middle. */
+function trio(kit) {
+  // The apple. Its middle is at zero; the shader puts the three in their places.
+  const dent = (f) => 0.82 * (1 - 0.5 * Math.exp(-((f / 0.5) ** 2)) - 0.2 * Math.exp(-(((Math.PI - f) / 0.42) ** 2)));
+  const [A, D, M] = [0.62, 0.86, 0.6];
+  kit.lathe(steps(80, (u) => { const f = 0.02 + u * (Math.PI - 0.04); return [Math.sin(f) * dent(f) * (1.04 + 0.16 * Math.cos(f)) * A, Math.cos(f) * dent(f) * 1.04 * A]; }), { group: 1 });
+  kit.line(steps(8, (u) => [0.17 * u * u * A, (0.36 + 0.62 * u) * A, 0]), { group: 1 });
+  const leaf = (bow) => steps(20, (u) => [mix(0.1, 0.74, u) * A + 0.42 * bow * 2 * u * (1 - u) * A, mix(0.74, 1.04, u) * A - 0.91 * bow * 2 * u * (1 - u) * A, 0]);
+  for (const bow of [-0.34, 0, 0.34]) kit.line(leaf(bow), { group: 1, a: bow ? 1 : 0.5 });
+  // The dumbbell, turned on the lathe and laid down.
+  const half = [[0, 0.55], [0.31, 0.55], [0.31, 0.41], [0.42, 0.41], [0.42, 0.27], [0.075, 0.27]];
+  const lay = (dot) => { [dot.x, dot.y] = [dot.y, -dot.x]; [dot.nx, dot.ny] = [dot.ny, -dot.nx]; };
+  kit.lathe([...half, ...half.map(([r, y]) => [r, -y]).reverse()].map(([r, y]) => [r * D, y * D]), { group: 2 }, lay);
+  // The moon, with its craters and three stars.
+  const inside = (x, y) => Math.min(1 - Math.hypot(x, y), Math.hypot(x - 0.44, y - 0.2) - 0.8);
+  kit.fill(Math.PI * M * M, (dot, i, n) => {
+    const r = Math.sqrt((i + 0.5) / n);
+    const [x, y] = [Math.cos(i * GOLDEN) * r, Math.sin(i * GOLDEN) * r];
+    dot.x = x * M; dot.y = y * M;
+    dot.a = inside(x, y) > 0.01 ? 0.42 + 0.58 * r ** 4 : 0;
+    for (const [cx, cy, size] of [[-0.62, -0.02, 0.13], [-0.4, -0.52, 0.16], [0.08, -0.76, 0.09]]) {
+      const away = Math.hypot(x - cx, y - cy) / size;
+      if (away < 0.85) dot.a *= 0.3; else if (away < 1.2 && dot.a) dot.a = 1;
+    }
+  }, { group: 3, solid: 0 });
+  for (const [x, y, size] of [[0.44, 0.28, 0.2], [0.86, -0.12, 0.13], [0.5, -0.36, 0.09]]) {
+    for (const [i, j] of [[1, 0], [0, 1]]) kit.line([[(x - i * size) * M, (y - j * size) * M, 0], [(x + i * size) * M, (y + j * size) * M, 0]], { group: 4 });
+  }
 }
 
 function logo(kit, { mark }) {
-  kit.slab(mark, [2.5, 2.5, 0.34], [0, 0, 0], { col: RED, a: 1.35, d: 1.6, shade: (dot, cell) => { if (cell[3] < 0.9) dot.a *= 0.5; } });
-  kit.add(0.8, (dot, i) => {
-    const r = 1.55 + hash(i) * 0.5;
-    dot.x = Math.cos(i * GOLDEN) * r; dot.z = Math.sin(i * GOLDEN) * r; dot.y = (hash(i + 8) - 0.5) * 0.3;
+  kit.slab(mark, [2.5, 2.5, 0.34]);
+  kit.put(240, (dot, i) => {
+    const r = 1.3 + hash(i) * 0.4;
+    dot.x = Math.cos(i * GOLDEN) * r; dot.z = Math.sin(i * GOLDEN) * r; dot.y = (hash(i + 8) - 0.5) * 0.5;
     dot.param = hash(i + 2);
-  }, { group: 1, a: 0.8, solid: 0 });
-}
-
-function rocket(kit, { mark }) {
-  const body = (u) => (u < 0.42 ? [0.27 * Math.sin((u / 0.42) * (Math.PI / 2)) ** 0.8, 1.15 - (u / 0.42) * 0.72] : [mix(0.27, 0.2, ((u - 0.42) / 0.58) ** 2), 0.43 - ((u - 0.42) / 0.58) * 1.2]);
-  lathe(kit, 3.6, body, { a: 0.95, d: 2.2 });
-  for (const y of [0.42, 0.36, -0.52, -0.74]) kit.ring([0, y, 0], y < -0.6 ? 0.205 : 0.262, y < -0.6 ? 0.215 : 0.274, 'y', { a: 1.6, d: 7 });
-  kit.tube([0, -0.77, 0], [0, -0.95, 0], 0.11, 0.17, { a: 1, d: 2 });
-  for (let k = 0; k < 4; k++) {
-    kit.at({ turn: (k / 4) * TAU + 0.5 }, () => {
-      const out = [[0.21, -0.2], [0.55, -0.75], [0.55, -1], [0.2, -0.76]];
-      kit.line([...out, out[0]].map(([x, y]) => [x, y, 0]), 0.3, { col: RED, a: 1.6, wide: 0.014 });
-      kit.add(0.42, (dot, i) => {
-        const u = (i * 0.7548776662466927) % 1;
-        const v = (i * 0.5698402909980532) % 1;
-        dot.x = mix(0.21, 0.55, u);
-        dot.y = mix(mix(-0.2, -0.75, u), mix(-0.76, -1, u), v);
-        dot.z = i % 2 ? 0.012 : -0.012; dot.nz = i % 2 ? 1 : -1;
-      }, { col: RED, a: 1.1 });
-    });
-  }
-  // A window, and the mark below it.
-  kit.at({ turn: 0.25 }, () => {
-    kit.ring([0, 0.3, 0.275], 0.07, 0.095, 'z', { a: 2.2, d: 9 });
-    kit.slab(mark, [0.34, 0.34, 0], [0, -0.05, 0.275], { col: RED, a: 2.2, d: 9, solid: 0 });
-  });
-  const random = (dot, i) => { dot.x = (hash(i) - 0.5) * 0.66; dot.z = (hash(i + 5) - 0.5) * 0.66; dot.y = hash(i + 9); dot.param = hash(i + 13); };
-  kit.add(1.9, random, { group: 1, a: 0.75, solid: 0 });
-  kit.add(4.4, random, { group: 2, a: 0.7, solid: 0 });
+  }, { group: 1, solid: 0, a: 0.7 });
 }
 
 /** The edges of a ball made of triangles. */
@@ -417,112 +289,114 @@ function geodesic(times) {
 }
 
 function lock(kit) {
-  kit.box([0, -0.25, 0], [1.05, 0.82, 0.4], { a: 0.95, d: 2, edge: 0.7 });
-  const arch = Array.from({ length: 33 }, (_, i) => { const a = Math.PI * (1 - i / 32); return [Math.cos(a) * 0.33, 0.45 + Math.sin(a) * 0.33, 0]; });
-  const bow = [[-0.33, 0.12, 0], ...arch, [0.33, 0.12, 0]];
-  bow.slice(1).forEach((p, i) => kit.tube(bow[i], p, 0.075, 0.075, { group: 1, a: 1.15, d: 2.2 }));
-  // Keyhole.
-  kit.ring([0, -0.17, 0.205], 0.085, 0.1, 'z', { a: 2.6, col: CYAN, d: 10 });
-  kit.ring([0, -0.17, 0.205], 0, 0.085, 'z', { a: 1.1, col: CYAN, d: 3 });
-  kit.line([[-0.035, -0.26, 0.205], [-0.06, -0.47, 0.205], [0.06, -0.47, 0.205], [0.035, -0.26, 0.205]], 0.4, { a: 2.4, col: CYAN, wide: 0.01 });
-  for (const [a, b] of geodesic(2)) kit.line([a, b].map((p) => p.map((x) => x * 1.28)), 0.045, { group: 2, col: CYAN, a: 0.9 });
-  // Rings of ones and zeros.
-  [1.0].forEach((r, k) => {
-    const bits = letters(Array.from({ length: 48 }, (_, i) => (hash(i + k * 99) > 0.5 ? '1' : '0')).join(''), 1160, 34, `600 32px ${MONO}`);
-    kit.add(1.15 + k * 0.4, (dot, i, n) => {
-      const cell = bits[Math.floor(((i + 0.5) / n) * bits.length)];
-      const a = cell[0] * TAU;
-      dot.x = Math.sin(a) * r; dot.z = Math.cos(a) * r; dot.y = (0.5 - cell[1]) * 0.19 * r + (k ? 0.5 : -0.3);
-    }, { group: k ? 5 : 3, a: 1.1, solid: 0, size: 0.8 });
+  const hole = (x, y) => Math.hypot(x, y - 0.08) < 0.1 || (y < 0.08 && y > -0.22 && Math.abs(x) < 0.035 + (0.08 - y) * 0.12);
+  kit.box([0, -0.25, 0], [1.05, 0.82, 0.4]);
+  for (const dot of kit.dots) if (dot.nz === 1 && hole(dot.x, dot.y + 0.25)) dot.a = 0;
+  const arch = steps(32, (u) => { const a = Math.PI * (1 - u); return [Math.cos(a) * 0.33, 0.45 + Math.sin(a) * 0.33, 0]; });
+  // The bow: rings along its whole length.
+  const bow = [...steps(8, (u) => [-0.33, mix(0.16, 0.44, u), 0]), ...arch, ...steps(8, (u) => [0.33, mix(0.44, 0.16, u), 0])];
+  let since = 0;
+  bow.slice(1).forEach((p, i) => {
+    const from = bow[i];
+    const [dx, dy] = [p[0] - from[0], p[1] - from[1]];
+    const long = Math.hypot(dx, dy);
+    since += long;
+    if (since < kit.pitch || !long) return;
+    since = 0;
+    const n = Math.round((TAU * 0.08) / kit.pitch);
+    kit.put(n, (dot, k) => {
+      const [c, s] = [Math.cos((k / n) * TAU), Math.sin((k / n) * TAU)];
+      dot.nx = (-dy / long) * c; dot.ny = (dx / long) * c; dot.nz = s;
+      dot.x = p[0] + dot.nx * 0.08; dot.y = p[1] + dot.ny * 0.08; dot.z = s * 0.08;
+    }, { group: 1 });
   });
+  for (const line of geodesic(1)) kit.line(line.map((p) => p.map((x) => x * 1.28)), { group: 2 });
 }
 
 function network(kit) {
-  const nodes = Array.from({ length: 54 }, (_, i) => {
-    const up = 1 - (2 * (i + 0.5)) / 54;
+  const nodes = Array.from({ length: 44 }, (_, i) => {
+    const up = 1 - (2 * (i + 0.5)) / 44;
     const s = Math.sqrt(1 - up * up);
     const r = i % 4 === 0 ? 0.55 : 1.05 + hash(i) * 0.25;
     return [Math.cos(i * GOLDEN) * s * r * 1.15, up * r * 0.95, Math.sin(i * GOLDEN) * s * r];
   });
   const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   nodes.forEach((p, i) => {
-    const main = i % 4 === 0;
-    kit.ball(p, main ? 0.075 : 0.042, { a: main ? 1.9 : 1.3, col: main ? CYAN : [1, 1, 1], param: hash(i), d: 9 });
-    nodes.map((q, j) => [gap(p, q), j]).filter(([, j]) => j !== i).sort((a, b) => a[0] - b[0]).slice(0, 4)
-      .forEach(([, j]) => { if (j > i || hash(i * j) > 0.6) kit.line([p, nodes[j]], 0.035, { group: 1 + hash(i * 31 + j) * 8, a: 0.95 }); });
+    kit.ball(p, i % 4 === 0 ? 0.11 : 0.06, { param: hash(i) });
+    nodes.map((q, j) => [gap(p, q), j]).filter(([, j]) => j !== i).sort((a, b) => a[0] - b[0]).slice(0, 3)
+      .forEach(([, j]) => { if (j > i || hash(i * j) > 0.6) kit.line([p, nodes[j]], { group: 1 + hash(i * 31 + j) * 8 }); });
   });
 }
 
+/** The voice ball from the Repit app: sound comes in at two places and runs over it as rings. */
 function orb(kit) {
-  kit.ball([0, 0, 0], 0.9, { a: 0.95, d: 1.4 });
-  for (const [g, r] of [[1, 1.22], [2, 1.34], [3, 1.46]]) kit.ring([0, 0, 0], r, r + 0.012, 'y', { group: g, a: 0.9, d: 2.2 });
+  kit.ball([0, 0, 0], 1);
+  leaving(kit, 0.95, 420);
 }
 
-function hole(kit) {
-  // The dark itself: dots that only hide what is behind them.
-  kit.ball([0, 0, 0], 0.5, { a: 0, d: 1.2 });
-  kit.add(13, (dot, i) => {
-    const u = hash(i) ** 1.35;
-    const r = mix(0.78, 2.35, u);
-    dot.x = Math.cos(i * GOLDEN) * r; dot.z = Math.sin(i * GOLDEN) * r; dot.y = (hash(i + 3) - 0.5) * 0.05 * r;
-    [dot.r, dot.g, dot.b] = u < 0.3 ? [1, mix(0.94, 0.72, u / 0.3), mix(0.82, 0.38, u / 0.3)] : [1, mix(0.72, 0.36, (u - 0.3) / 0.7), mix(0.38, 0.14, (u - 0.3) / 0.7)];
-    dot.a = (0.35 + 0.75 * Math.abs(Math.sin(r * 17 + Math.sin(r * 41)))) * (1.25 - u);
-    dot.size = 0.7 + 0.5 * hash(i + 6);
-  }, { group: 1, solid: 0 });
-  kit.add(3.6, (dot, i) => {
-    const thin = i % 5 < 2;
-    dot.x = hash(i) * TAU;
-    dot.y = thin ? 0.555 + (hash(i + 2) - 0.5) * 0.02 : 0.6 + hash(i + 2) ** 2 * 0.42;
-    dot.a = thin ? 1.7 : 0.85 * (1.1 - (dot.y - 0.6) / 0.42);
-    if (!thin) [dot.r, dot.g, dot.b] = [1, 0.74, 0.44];
-  }, { group: 2, col: [1, 0.93, 0.82], solid: 0 });
-  kit.add(1.6, (dot, i) => { dot.y = (hash(i + 2) - 0.5); dot.param = hash(i); }, { group: 3, a: 0.7, solid: 0 });
+/** The app's speaking ribbon, closed into a ring. `x` is along it, `y` across. */
+function ring(kit) {
+  const strands = Math.round(0.62 / kit.pitch);
+  const along = Math.round((TAU * 1.2) / kit.pitch);
+  for (let s = 0; s <= strands; s++) kit.put(along, (dot, i) => {
+    dot.x = ((i + (s % 2) * 0.5) / along) * TAU;
+    dot.y = s / strands - 0.5;
+  }, { solid: 0 });
 }
 
 export const SCENES = {
-  face: { build: face, view: (p) => ({ yaw: 0, pitch: 0, dist: 4.25 - ramp(0.45, 1, p) * 1.2, follow: 0 }) },
-  galaxy: { build: galaxy, view: (p, t) => ({ yaw: t * 0.03 + p * 0.9, pitch: mix(0.95, 0.32, ease(p)), roll: 0.25, dist: mix(4.9, 3.1, ease(p)) }) },
-  earth: { build: earth, view: (p, t) => ({ yaw: LON - 1.5 * (1 - ramp(0.05, 0.6, p)) + 0.12 * Math.sin(t * 0.3), pitch: mix(0.25, 0.72, ramp(0.1, 0.65, p)), dist: mix(4.9, 3.9, ramp(0.2, 0.9, p)) }) },
-  orbits: { build: orbits, view: (p, t) => ({ yaw: t * 0.05 + p * 0.8, pitch: mix(0.62, 0.24, ease(p)), roll: -0.12, dist: mix(8.8, 7, ease(p)) }) },
-  candles: { build: candles, view: (p, t) => ({ yaw: mix(-0.75, 0.35, ease(p)) + 0.05 * Math.sin(t * 0.5), pitch: 0.16, dist: 4.9 }) },
-  city: { build: city, view: (p, t) => ({ yaw: 0.5 + p * 1.1 + t * 0.04, pitch: mix(0.62, 0.3, ease(p)), dist: mix(5.6, 4.6, ease(p)), look: [0, -0.1, 0] }) },
-  laptop: { build: laptop, view: (p, t) => ({ yaw: mix(0.62, 0.12, ease(p)) + 0.05 * Math.sin(t * 0.5), pitch: 0.27, dist: mix(4.6, 4, ease(p)), look: [0, -0.1, 0] }) },
-  chart: { build: chart, view: (p, t) => ({ yaw: mix(0.12, -0.55, ease(p)) + 0.05 * Math.sin(t * 0.5), pitch: 0.24, dist: 4.1, look: [0, -0.05, 0] }) },
-  bulb: { build: bulb, view: (p, t) => ({ yaw: 0.5 * Math.sin(t * 0.35), pitch: 0.06, dist: 4.7, look: [0, 0, 0] }) },
-  phone: { build: phone, view: (p, t) => ({ yaw: mix(0.6, -0.4, ease(p)) + 0.07 * Math.sin(t * 0.6), pitch: 0.08, dist: 4.5 }) },
-  clock: { build: clock, view: (p, t) => ({ yaw: mix(-0.6, 0.45, ease(p)) + 0.05 * Math.sin(t * 0.6), pitch: 0.06, dist: 5.7 }) },
-  mark: { build: logo, view: (p, t) => ({ yaw: mix(-0.9, 0.5, ease(p)) + 0.1 * Math.sin(t * 0.5), pitch: 0.12, dist: 4.4 }) },
-  rocket: { build: rocket, view: (p, t) => ({ yaw: 0.25 + 0.4 * Math.sin(t * 0.35), pitch: mix(-0.12, 0.1, p), dist: mix(6.9, 6.3, ease(p)), look: [0, mix(-0.65, -0.35, p), 0], travel: ramp(0.15, 0.7, p) }) },
-  gym: { build: gym, bones: pose, view: (p, t) => {
+  face: { build: face, pitch: 4.773 * FACE_SIZE, view: (p) => ({ yaw: 0, pitch: 0, dist: 3.1 - ramp(0.45, 1, p) * 0.7, follow: 0.3, look: [-0.02, -0.14, 0] }) },
+  sea: { build: sea, dot: 5, view: (p, t) => ({ yaw: 0.5 + t * 0.015 + p * 0.5, pitch: mix(0.62, 0.36, ease(p)), roll: 0.06, dist: mix(4.9, 4.1, ease(p)) }) },
+  earth: { build: earth, dot: 4.4, view: (p, t) => ({ yaw: LON - 1.5 * (1 - ramp(0.05, 0.6, p)) + 0.12 * Math.sin(t * 0.3), pitch: mix(0.25, 0.72, ramp(0.1, 0.65, p)), dist: mix(4.9, 4.1, ramp(0.2, 0.9, p)) }) },
+  cells: { build: cells, dot: 4.8, view: (p, t) => ({ yaw: t * 0.05 + p * 0.8, pitch: 0.2, dist: mix(5.2, 4.6, ease(p)) }) },
+  candles: { build: candles, dot: 4, view: (p, t) => ({ yaw: mix(-0.75, 0.35, ease(p)) + 0.05 * Math.sin(t * 0.5), pitch: 0.16, dist: 4.9 }) },
+  city: { build: city, dot: 3.6, view: (p, t) => ({ yaw: 0.5 + p * 1.1 + t * 0.04, pitch: mix(0.62, 0.34, ease(p)), dist: mix(5.6, 4.6, ease(p)), look: [0, -0.1, 0] }) },
+  laptop: { build: laptop, dot: 3.4, view: (p, t) => ({ yaw: mix(0.62, 0.12, ease(p)) + 0.05 * Math.sin(t * 0.5), pitch: 0.27, dist: mix(4.6, 4, ease(p)), look: [0, -0.1, 0] }) },
+  chart: { build: chart, dot: 3.4, view: (p, t) => ({ yaw: mix(0.12, -0.55, ease(p)) + 0.05 * Math.sin(t * 0.5), pitch: 0.24, dist: 4.1, look: [0, -0.05, 0] }) },
+  bulb: { build: bulb, dot: 4.4, view: (p, t) => ({ yaw: 0.5 * Math.sin(t * 0.35), pitch: 0.06, dist: 4.7, look: [0, 0, 0] }) },
+  phone: { build: phone, dot: 4.4, view: (p, t) => ({ yaw: mix(0.6, -0.4, ease(p)) + 0.07 * Math.sin(t * 0.6), pitch: 0.08, dist: 4.5 }) },
+  clock: { build: clock, dot: 4.2, view: (p, t) => ({ yaw: mix(-0.6, 0.45, ease(p)) + 0.05 * Math.sin(t * 0.6), pitch: 0.06, dist: 5.7 }) },
+  trio: { build: trio, dot: 4.2, view: (p, t) => ({ yaw: 0.06 * Math.sin(t * 0.4), pitch: 0.12, dist: mix(5.6, 5.2, ease(p)) }) },
+  mark: { build: logo, dot: 4.6, view: (p, t) => ({ yaw: mix(-0.9, 0.5, ease(p)) + 0.1 * Math.sin(t * 0.5), pitch: 0.12, dist: 4.6 }) },
+  gym: { build: gym, dot: 2.8, bones: pose, view: (p, t) => {
     // Starts at the bar and pulls back until the whole gym is there.
     const back = ramp(0.28, 0.78, p);
     return { yaw: mix(-0.55, 0.42, ease(p)) + 0.05 * Math.sin(t * 0.3), pitch: mix(0.1, 0.36, back), dist: mix(3, 5.7, back), look: [mix(0.12, 0.42, back), mix(-0.26, -0.32, back), mix(0, -0.15, back)] };
   } },
-  lock: { build: lock, view: (p, t) => ({ yaw: mix(-0.7, 0.4, ease(p)) + 0.08 * Math.sin(t * 0.4), pitch: 0.14, dist: 5.2 }) },
-  network: { build: network, view: (p, t) => ({ yaw: t * 0.09 + p, pitch: 0.18, dist: mix(5.6, 4.8, ease(p)) }) },
-  orb: { build: orb, view: (p, t) => ({ yaw: t * 0.12, pitch: 0.22, dist: 5.6, phone: 1.1 }) },
-  hole: { build: hole, view: (p, t) => ({ yaw: 0.3 + t * 0.03, pitch: mix(0.5, 0.13, ease(p)), roll: -0.2, dist: mix(6.4, 5.1, ease(p)), phone: 1.35 }) },
+  lock: { build: lock, dot: 4, view: (p, t) => ({ yaw: mix(-0.7, 0.4, ease(p)) + 0.08 * Math.sin(t * 0.4), pitch: 0.14, dist: 5.2 }) },
+  network: { build: network, dot: 4, view: (p, t) => ({ yaw: t * 0.09 + p, pitch: 0.18, dist: mix(5.6, 4.8, ease(p)) }) },
+  orb: { build: orb, dot: 5, view: () => ({ yaw: 0, pitch: 0, dist: 4.9, phone: 1.28 }) },
+  ring: { build: ring, dot: 4.6, view: (p, t) => ({ yaw: 0.25 * Math.sin(t * 0.2), pitch: mix(0.5, 0.1, ease(p)), dist: 6.1, phone: 1.15 }) },
 };
 export const NAMES = Object.keys(SCENES);
 
-export function bake(name, assets, count) {
-  const kit = new Kit();
-  SCENES[name].build(kit, assets, count);
-  return kit.bake(count);
+/** Builds a scene for a screen that shows one unit as `unit` pixels: its dots, and how far apart they stand. */
+export function bake(name, assets, count, unit, large) {
+  const scene = SCENES[name];
+  let pitch = scene.pitch ?? (scene.dot * large * 1.4) / unit;
+  for (;; pitch *= 1.06) {
+    const kit = new Kit(pitch);
+    scene.build(kit, assets);
+    const data = kit.bake(count);
+    if (data) return { data, pitch };
+  }
 }
 
-/** Loads the three pictures the models are made from. */
+/** Loads the portrait and the two pictures the models are made from. */
 export async function loadAssets() {
-  const read = async (file) => {
+  const url = (file) => new URL(`../data/${file}`, import.meta.url).href;
+  const read = async (file, filled) => {
     const image = new Image();
-    image.src = new URL(`../data/${file}`, import.meta.url).href;
+    image.src = url(file);
     await image.decode();
-    const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight });
+    const { naturalWidth: width, naturalHeight: height } = image;
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(image, 0, 0);
-    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const { data } = ctx.getImageData(0, 0, width, height);
+    return picture(width, height, (x, y) => filled(data[(y * width + x) * 4]));
   };
-  const [portrait, land, sign] = await Promise.all(['face.webp', 'land.png', 'mark.png'].map(read));
-  const mark = cells(sign.width, sign.height, (x, y) => sign.data[(y * sign.width + x) * 4] / 255);
+  const dots = async () => new Int16Array(await (await fetch(url('face.bin'))).arrayBuffer());
+  const [portrait, land, mark] = await Promise.all([dots(), read('land.png', (v) => v > 127), read('mark.png', (v) => (v > 200 ? 2.6 : v > 100 ? 0.9 : 0))]);
   return { portrait, land, mark };
 }
