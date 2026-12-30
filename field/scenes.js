@@ -397,6 +397,6 @@ export async function loadAssets() {
     return picture(width, height, (x, y) => filled(data[(y * width + x) * 4]));
   };
   const dots = async () => new Int16Array(await (await fetch(url('face.bin'))).arrayBuffer());
-  const [portrait, land, mark] = await Promise.all([dots(), read('land.png', (v) => v > 127), read('mark.png', (v) => (v > 200 ? 2.6 : v > 100 ? 0.9 : 0))]);
+  const [portrait, land, mark] = await Promise.all([dots(), read('land.png', (v) => v > 127), read('mark.png?v=2', (v) => (v > 200 ? 2.6 : v > 100 ? 0.9 : 0))]);
   return { portrait, land, mark };
 }
